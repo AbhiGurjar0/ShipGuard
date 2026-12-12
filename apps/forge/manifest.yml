@@ -1,0 +1,97 @@
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+
+modules:
+  jira:issuePanel:
+    - key: shipguard-issue-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: ShipGuard Root-Cause Context
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  trigger:
+    - key: shipguard-issue-changed
+      function: on-issue-changed
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+
+  rovo:agent:
+    - key: shipguard-agent
+      name: ShipGuard Triage Agent
+      description: Correlates Jira bugs with recent commits, past resolved incidents, Confluence runbooks, and missing reproduction details.
+      prompt: >
+        You are ShipGuard, an engineering triage teammate inside Jira.
+        Always call investigate-incident before answering root-cause questions.
+        Highlight suspect commits, matching past Jira bugs, Confluence runbook steps, and missing logs/repro info.
+        When asked to follow up with the reporter, call draft-missing-info-reply and present a concise draft for approval.
+      conversationStarters:
+        - Why did this bug likely break?
+        - Check recent commits and past incidents for this ticket
+        - Draft a reply asking for missing logs and repro steps
+      actions:
+        - investigate-incident
+        - draft-missing-info-reply
+
+  action:
+    - key: investigate-incident
+      name: Investigate incident context
+      function: rovo-investigate
+      description: Runs deterministic triage checks, Git commit blast-radius, Jira history JQL, and Confluence runbook CQL for a Jira issue.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to analyze (e.g. SHOP-142).
+      actionVerb: GET
+    - key: draft-missing-info-reply
+      name: Draft missing-info reply
+      function: rovo-draft-repro
+      description: Generates a concise, polite comment asking the reporter for missing stacktrace, steps, or environment details.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to check for missing info.
+      actionVerb: GET
+
+  rovo:mcp:
+    - key: shipguard-mcp
+      name: ShipGuard Triage MCP
+      description: Exposes ShipGuard incident triage and root-cause context tools to external MCP clients.
+      actions:
+        - investigate-incident
+        - draft-missing-info-reply
+
+  function:
+    - key: resolver
+      handler: resolvers/index.handler
+    - key: on-issue-changed
+      handler: triggers/issueChanged.handler
+    - key: rovo-investigate
+      handler: actions/investigateIncident.handler
+    - key: rovo-draft-repro
+      handler: actions/draftMissingInfoReply.handler
+
+resources:
+  - key: main
+    path: src/frontend/index.tsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - search:confluence
+    - read:page:confluence
+    - storage:app
+  external:
+    fetch:
+      backend:
+        - https://api.github.com
+        - https://api.bitbucket.org
