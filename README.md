@@ -2,7 +2,9 @@
 
 ShipGuard will help a developer investigating a Jira bug answer three questions. What changed near the time of the incident? Has the team fixed something similar? What evidence or recovery steps should the developer ask for next? A report inside the ticket will bring together recent commits, resolved Jira bugs, Confluence runbooks, and missing diagnostic details.
 
-**Repository status** — This is a planning scaffold. The directories exist and each empty leaf contains a zero-byte `.gitkeep` so Git can track it. Implementation starts with the contracts below. Build commands become usable once their manifests and entry points exist.
+**Repository status** — Source files, manifests, contract files, fixtures and test files are placeholders. JSON placeholders contain an empty object. Build commands become usable during implementation after dependencies, entry points and scripts are defined.
+
+Start with [the sample ticket](tests/fixtures/ticket.json) and [expected evidence card](tests/fixtures/evidence-card.json), then define the [web API contract](contracts/web-api/openapi.yaml) and [agent API contract](contracts/agent-api/openapi.yaml). The application entry points are [React](apps/web/src/main.tsx), [Express](apps/api/src/server.ts), [FastAPI](services/agent/app/main.py) and the [Forge manifest](apps/forge/manifest.yml).
 
 ## Architecture and ownership
 
@@ -19,7 +21,7 @@ The requested web stack is MERN (MongoDB, Express, React, Node.js). The agent ru
 | `services/agent/app/api/`, `schemas/` (under `services/agent/app/`) | FastAPI routes and Python models validated against the agent contract. |
 | `services/agent/app/engines/` | Four Python packages will own deterministic analysis. `triage/` masks secrets and checks ticket completeness, `git/` scores risky paths, `history/` ranks resolved issues, and `runbooks/` ranks pages and selects recovery steps. |
 | `services/agent/app/synthesis/` | Combine engine results into a hypothesis and draft questions. Keep evidence references and a deterministic fallback. |
-| `apps/forge/src/` | `resolvers/` connects panel requests to Express, `actions/` adapts Rovo requests, and `triggers/` handles issue-created and issue-updated events. Declare MCP exposure against the same investigation action in the future Forge manifest. |
+| `apps/forge/src/` | `resolvers/` connects panel requests to Express, `actions/` adapts Rovo requests, and `triggers/` handles issue-created and issue-updated events. Declare MCP exposure against the same investigation action in the Forge manifest. |
 | `contracts/web-api/`, `contracts/agent-api/` | Versioned request, response and error examples at the product and Python service boundaries. |
 | Each app or service's `tests/`, plus root `tests/fixtures/` and `tests/e2e/` | Component and service tests close to their code, shared synthetic incident data and complete user journeys at the root. |
 
@@ -52,7 +54,7 @@ In the card contract, define `rootCauseHypothesis`, `suspectCommits`, `matchedIn
 
 | Stage | Work and suggested owner | Ready to move on when |
 | --- | --- | --- |
-| 1. Contract and setup, both developers | Agree on the example card, authorization path, secret store and first Git provider. Prepare a Jira/Confluence development site and sample repository. Create the manifests and entry points listed below. | Both stacks validate the same example. A panel opened on a development ticket can make an authenticated round trip through Express to FastAPI. |
+| 1. Contract and setup, both developers | Agree on the example card, authorization path, secret store and first Git provider. Prepare a Jira/Confluence development site and sample repository. Fill in the manifests and entry points listed below. | Both stacks validate the same example. A panel opened on a development ticket can make an authenticated round trip through Express to FastAPI. |
 | 2. First working report, agent/backend developer | Implement redaction and completeness first. Wire one ticket through Express, Python and MongoDB. The React developer can build the five report sections against the shared fixture in parallel. | An incomplete ticket shows the specific missing fields, and reopening it returns the scoped cached report. |
 | 3. Evidence sources, agent/backend developer | Add Git retrieval and risk scoring, then resolved Jira history, then runbook search. Add per-source tests before combining results. Implement synthesis last. | Each finding links to its source. A failed provider or unavailable model still produces a usable partial report. |
 | 4. User actions, UI/integration developer | Complete settings, rerun, draft/edit/post, issue events, Rovo actions and MCP exposure. Connect each surface to the same Express operation. | The panel and chat agree on evidence. Drafting leaves the ticket untouched until approval. An authorized MCP client receives the matching structured report. |
@@ -60,7 +62,7 @@ In the card contract, define `rootCauseHypothesis`, `suspectCommits`, `matchedIn
 
 ### Local setup and build recipe for the implementation phase
 
-1. Install Node.js LTS, npm, Python with virtual environment support, MongoDB (local or hosted) and the Forge CLI. Select supported versions together and record them in the future manifests. Arrange a development site, test user, read access to the sample repository, and a Confluence runbook the user can read.
+1. Install Node.js LTS, npm, Python with virtual environment support, MongoDB (local or hosted) and the Forge CLI. Select supported versions together and record them in the manifests. Arrange a development site, test user, read access to the sample repository, and a Confluence runbook the user can read.
 2. Add a root npm workspace for `apps/web`, `apps/api` and `apps/forge`, with package manifests and a lockfile. In React add an HTML entry, React root, asset build configuration, and development/build/test scripts. In Express add a server entry, MongoDB connection, configuration loader, and development/test scripts. In Python add `services/agent/pyproject.toml`, FastAPI/Uvicorn dependencies, a test dependency group and `app/main.py`.
 3. Add local configuration examples alongside the service that reads each value. Express needs the MongoDB URI, FastAPI base URL, authenticated service credentials and access to the secret store. FastAPI needs its service identity and, if selected, model configuration. Forge needs the reachable Express endpoint and installation/auth settings. The browser receives only public configuration.
 4. From the root run `npm ci` once the lockfile exists. In `services/agent/` create and activate a virtual environment, install the package with its test dependencies, then run `uvicorn app.main:app --reload`. Start MongoDB or connect to the configured development database. From the root run `npm run dev --workspace apps/api`, then `npm run dev --workspace apps/web` for fixture-driven UI development.
