@@ -1,4 +1,4 @@
-import type { AnalysisResult, RepoConfig } from '../../forge/src/types';
+import type { AnalysisResult, GitCheck, RepoConfig } from '../../forge/src/types';
 
 export const demo =
   import.meta.env.DEV &&
@@ -11,10 +11,15 @@ export const analyze = async (forceRefresh: boolean) =>
   demo
     ? (await import('./demo')).sample()
     : (await bridge!).invoke<AnalysisResult>('analyzeIssue', { forceRefresh });
-export const save = async (value: RepoConfig) =>
+type Draft = RepoConfig & { clearToken: boolean };
+export const testRepository = async (value: Draft) =>
+  demo
+    ? (await import('./demo')).probe(value)
+    : (await bridge!).invoke<Draft, GitCheck>('testRepository', value);
+export const save = async (value: Draft) =>
   demo
     ? (await import('./demo')).update(value)
-    : (await bridge!).invoke<RepoConfig, RepoConfig>('saveConfig', { ...value });
+    : (await bridge!).invoke<Draft, RepoConfig>('saveConfig', { ...value });
 export const post = async (issueKey: string, questions: string[]) =>
   demo
     ? { posted: true }

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { Repository, verdictReason } from './Repository';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   AlertTriangle,
@@ -23,7 +24,15 @@ import { Plan } from './Plan';
 import { Evidence } from './Evidence';
 import './style.css';
 
-function Overview({ report: r }: { report: AnalysisResult }) {
+function Overview({
+  report: r,
+  configure,
+  retry,
+}: {
+  report: AnalysisResult;
+  configure?: () => void;
+  retry?: () => void;
+}) {
   const Icon = { SHIP: ShieldCheck, WARN: AlertTriangle, BLOCK: ShieldAlert }[r.verdict];
   const scores = [
     ['Git', r.evidencePoints.git, 40],
@@ -41,8 +50,14 @@ function Overview({ report: r }: { report: AnalysisResult }) {
           <span>{r.issueKey}</span>
         </div>
         <h1>{r.summary || 'Incident investigation'}</h1>
-        <p>{r.likelyCause}</p>
+        <p>{verdictReason(r)}</p>
       </div>
+      <Repository
+        check={r.gitCheck}
+        count={r.suspectCommits.length}
+        configure={configure}
+        retry={retry}
+      />
       <div className="metrics">
         <div className="score">
           <div className="metricTitle">
@@ -209,15 +224,19 @@ function App() {
   const [error, setError] = useState(false);
   const [configError, setConfigError] = useState(false);
   const [notice, setNotice] = useState('');
+  const latestRequest = useRef(0);
   async function load(force = false) {
+    const request = ++latestRequest.current;
     setBusy(true);
+    setReport(undefined);
     setError(false);
     try {
-      setReport(await timed(analyze(force)));
+      const next = await timed(analyze(force));
+      if (request === latestRequest.current) setReport(next);
     } catch {
-      setError(true);
+      if (request === latestRequest.current) setError(true);
     } finally {
-      setBusy(false);
+      if (request === latestRequest.current) setBusy(false);
     }
   }
   async function loadSettings() {
@@ -306,7 +325,7 @@ function App() {
         )}
         {error && (
           <div className="banner" role="alert">
-            Analysis failed. {report ? 'Showing the last result.' : 'Check Jira access.'}
+            Analysis failed. Check Jira access and retry.
             <button onClick={() => load(true)}>Retry</button>
           </div>
         )}
@@ -318,7 +337,11 @@ function App() {
         )}
         {report && (
           <div className="report" aria-busy={busy}>
-            <Overview report={report} />
+            <Overview
+              report={report}
+              configure={settings && !posting ? configure : undefined}
+              retry={!posting ? () => load(true) : undefined}
+            />
             <div className="meta">
               <Clock3 />
               {report.cached ? 'Saved report' : 'Analyzed'} ·{' '}

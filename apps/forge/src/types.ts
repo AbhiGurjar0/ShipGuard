@@ -64,7 +64,18 @@ export interface RunbookMatch {
 
 export type VerdictLevel = 'BLOCK' | 'WARN' | 'SHIP';
 
+export type GitStatus = 'unconfigured' | 'invalid' | 'unauthorized' | 'forbidden' | 'not-found'
+  | 'rate-limited' | 'unavailable' | 'partial' | 'empty' | 'connected';
+
+export interface GitCheck {
+  status: GitStatus;
+  provider: RepoConfig['provider'];
+  repository: string;
+  lookbackHours: number;
+}
+
 export interface AnalysisResult {
+  gitCheck?: GitCheck;
   summary?: string;
   issueKey: string;
   analyzedAt: string;

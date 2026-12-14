@@ -34,6 +34,7 @@ export function formatInvestigation(analysis: AnalysisResult) {
       riskyPaths: c.riskyPathsMatched,
       hoursBeforeIssue: c.hoursBeforeIssue,
     })),
+    gitStatus: analysis.gitCheck?.status,
     historyStatus: analysis.historyStatus,
     matchedIncidents: analysis.pastIncidents.map((i) => ({
       key: i.key,

@@ -1,3 +1,4 @@
+import { repositoryMessage } from './Repository';
 import { useState } from 'react';
 import {
   ArrowUpRight,
@@ -54,7 +55,10 @@ export function Evidence({
     {
       label: 'Commits',
       icon: GitCommitHorizontal,
-      empty: 'No commits available in the selected window before ticket creation.',
+      empty:
+        report.gitCheck?.status === 'empty'
+          ? 'No commits found in the selected window before ticket creation.'
+          : repositoryMessage(report.gitCheck).message,
       rows: suspectCommits.map((c) => ({
         key: c.shortSha,
         title: c.message,

@@ -1,0 +1,89 @@
+.repository {
+  --tone: var(--green);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px var(--pad);
+  background: color-mix(in srgb, var(--tone) 6%, var(--paper));
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 18%, var(--paper));
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.repository.attention {
+  --tone: #994604;
+}
+.repository.quiet {
+  --tone: #235ca6;
+}
+.repository > svg {
+  color: var(--tone);
+  width: 21px;
+  height: 21px;
+}
+.repoBody {
+  flex: 1;
+  min-width: 0;
+}
+.repoBody strong {
+  color: var(--tone);
+  font-size: 15px;
+}
+.repoName {
+  display: block;
+  font:
+    600 13px/1.5 ui-monospace,
+    monospace;
+  margin: 3px 0;
+}
+.repository .repoBody p {
+  color: inherit;
+  font-size: 13px;
+  margin-top: 3px;
+  max-width: 68ch;
+}
+.repository button {
+  align-self: center;
+  color: var(--tone);
+  border-color: color-mix(in srgb, var(--tone) 32%, var(--paper));
+  flex: none;
+}
+.settings .repository {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.settings .actions {
+  flex-wrap: wrap;
+}
+.settings .removeToken {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.removeToken input {
+  width: auto;
+  margin: 0;
+}
+.settings fieldset {
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .repository {
+    display: grid;
+    grid-template-columns: 21px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .repository button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .repository.attention {
+    --tone: #ffc47e;
+  }
+  .repository.quiet {
+    --tone: #93c7ff;
+  }
+}

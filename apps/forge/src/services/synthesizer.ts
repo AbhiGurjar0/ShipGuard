@@ -11,6 +11,7 @@ import {
  * Deterministic root-cause & confidence synthesizer (also acts as zero-AI fallback).
  */
 export function synthesizeAnalysis(params: {
+  gitCheck?: AnalysisResult['gitCheck'];
   issueKey: string;
   triage: TriageChecklist;
   suspectCommits: CommitSignal[];
@@ -18,7 +19,7 @@ export function synthesizeAnalysis(params: {
   runbooks: RunbookMatch[];
   cached?: boolean;
 }): AnalysisResult {
-  const { issueKey, triage, suspectCommits, pastIncidents, runbooks, cached = false } = params;
+  const { gitCheck, issueKey, triage, suspectCommits, pastIncidents, runbooks, cached = false } = params;
   const topCommit = suspectCommits.find(commit =>
     (commit.keywordHits ?? 0) > 0 || commit.riskyPathsMatched.length > 0,
   );
@@ -36,7 +37,7 @@ export function synthesizeAnalysis(params: {
   let verdict: VerdictLevel = 'SHIP';
   if ((topCommit && topCommit.riskScore >= 65) || triage.completenessScore < 40) {
     verdict = 'BLOCK';
-  } else if ((topCommit && topCommit.riskScore >= 35) || triage.completenessScore < 75) {
+  } else if (gitCheck?.status !== 'connected' || !topCommit || topCommit.riskScore >= 35 || triage.completenessScore < 75) {
     verdict = 'WARN';
   }
 
@@ -60,6 +61,7 @@ export function synthesizeAnalysis(params: {
 
   return {
     issueKey,
+    gitCheck,
     analyzedAt: new Date().toISOString(),
     verdict,
     confidenceScore,

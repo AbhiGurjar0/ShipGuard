@@ -1,4 +1,4 @@
-import type { AnalysisResult, RepoConfig } from '../../forge/src/types';
+import type { AnalysisResult, RepoConfig, GitCheck } from '../../forge/src/types';
 
 export let settings: RepoConfig = {
   provider: 'github',
@@ -7,6 +7,14 @@ export let settings: RepoConfig = {
   lookbackHours: 72,
   riskyFolders: ['auth/', 'billing/'],
 };
+export function probe(value: RepoConfig): GitCheck {
+  return {
+    provider: value.provider,
+    repository: value.owner + '/' + value.repo,
+    lookbackHours: value.lookbackHours,
+    status: value.repo === 'wrong' ? 'not-found' : 'connected',
+  };
+}
 export function update(value: RepoConfig) {
   settings = { ...value, token: '' };
   return settings;
@@ -42,12 +50,15 @@ export async function sample(): Promise<AnalysisResult> {
     ['4587521', 'Payment gateway timeout', 'Review gateway response times and error logs.'],
   ];
   const incomplete = location.search.includes('incomplete');
+  const gitCheck = probe(settings);
+  if (!incomplete && gitCheck.status === 'connected') gitCheck.status = 'empty';
   return {
+    gitCheck,
     issueKey: 'CLSD-6',
     summary: 'Checkout fails after login',
     analyzedAt: new Date().toISOString(),
     cached: false,
-    verdict: incomplete ? 'BLOCK' : 'SHIP',
+    verdict: incomplete ? 'BLOCK' : 'WARN',
     confidenceScore: incomplete ? 90 : 60,
     evidencePoints: { git: incomplete ? 30 : 0, history: 40, runbooks: 20 },
     likelyCause: incomplete

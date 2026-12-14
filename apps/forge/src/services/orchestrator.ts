@@ -2,7 +2,7 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { AnalysisResult, IssueSnapshot, RepoConfig } from '../types';
 import { findMatchingRunbooks } from './confluenceDocs';
-import { DEFAULT_RISKY_FOLDERS, fetchGitCommitSignals } from './gitContext';
+import { DEFAULT_RISKY_FOLDERS, checkRepository } from './gitContext';
 import { findSimilarPastIncidents, withResolutionNotes } from './jiraHistory';
 import { synthesizeAnalysis } from './synthesizer';
 import { extractKeywords, redactSecrets, runTriageChecks } from './triageChecks';
@@ -103,10 +103,10 @@ export async function analyzeJiraIssue(
   issueKey: string,
   forceRefresh = false,
 ): Promise<AnalysisResult> {
-  const cacheKey = `shipguard:analysis:v5:${issueKey}`;
+  const cacheKey = `shipguard:analysis:v6:${issueKey}`;
   if (!forceRefresh) {
     const cached = (await kvs.get(cacheKey)) as AnalysisResult | undefined;
-    if (cached?.historyStatus && cached.historyStatus !== 'unavailable' && Date.now() - Date.parse(cached.analyzedAt) < CACHE_TTL_MS) {
+    if (cached?.gitCheck?.status === 'connected' && cached.historyStatus && cached.historyStatus !== 'unavailable' && Date.now() - Date.parse(cached.analyzedAt) < CACHE_TTL_MS) {
       return { ...cached, cached: true };
     }
   }
@@ -131,8 +131,8 @@ async function buildReport(
     `${snapshot.summary} ${snapshot.components.join(' ')} ${snapshot.labels.join(' ')}`,
   );
 
-  const [suspectCommits, pastIncidents, runbooks] = await Promise.all([
-    fetchGitCommitSignals(config, snapshot.createdAt, keywords),
+  const [{commits: suspectCommits, gitCheck}, pastIncidents, runbooks] = await Promise.all([
+    checkRepository(config, snapshot.createdAt, keywords),
     findSimilarPastIncidents(snapshot.key, snapshot.projectKey, keywords, client),
     findMatchingRunbooks(keywords, client),
   ]);
@@ -145,6 +145,7 @@ async function buildReport(
     issueKey: snapshot.key,
     triage,
     suspectCommits,
+    gitCheck,
     pastIncidents: pastIncidents ?? [],
     runbooks,
     cached: false,
@@ -168,7 +169,8 @@ export async function investigateForMcp(issueKey: string): Promise<AnalysisResul
 
 // Fetch description excerpts with the current user's permissions, outside shared storage.
 export async function investigateForUser(issueKey: string, forceRefresh = false): Promise<AnalysisResult> {
-  const report = await analyzeJiraIssue(issueKey, forceRefresh);
+  // Recheck repository access on each interactive investigation, even after a cached success.
+  const report = await analyzeJiraIssue(issueKey, true);
   return { ...report, pastIncidents: await withResolutionNotes(report.pastIncidents) };
 }
 

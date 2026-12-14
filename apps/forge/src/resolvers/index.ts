@@ -1,3 +1,4 @@
+import { checkRepository } from '../services/gitContext';
 import Resolver from '@forge/resolver';
 import {
   analyzeJiraIssue,
@@ -24,21 +25,30 @@ resolver.define('getConfig', async () => {
   return { ...cfg, token: cfg.token ? '••••••••' : '' };
 });
 
-resolver.define('saveConfig', async (req) => {
-  const incoming = req.payload as Partial<RepoConfig>;
+async function readSettings(incoming: Partial<RepoConfig> & { clearToken?: boolean }): Promise<RepoConfig> {
   const existing = await getRepoConfig();
-  const nextToken =
-    incoming.token && incoming.token !== '••••••••' ? incoming.token : existing.token;
-  const saved = await saveRepoConfig({
-    provider: incoming.provider === 'bitbucket' ? 'bitbucket' : 'github',
-    owner: String(incoming.owner || ''),
-    repo: String(incoming.repo || ''),
-    token: nextToken,
-    riskyFolders: Array.isArray(incoming.riskyFolders)
-      ? incoming.riskyFolders
-      : existing.riskyFolders,
+  const provider = incoming.provider === 'bitbucket' ? 'bitbucket' : 'github';
+  const token = incoming.token && incoming.token !== '••••••••'
+    ? incoming.token.trim()
+    : provider === existing.provider && !incoming.clearToken ? existing.token : '';
+  return {
+    provider,
+    owner: String(incoming.owner || '').trim(),
+    repo: String(incoming.repo || '').trim(),
+    token,
+    riskyFolders: Array.isArray(incoming.riskyFolders) ? incoming.riskyFolders : existing.riskyFolders,
     lookbackHours: Number(incoming.lookbackHours) || existing.lookbackHours,
-  });
+  };
+}
+
+resolver.define('testRepository', async (req) => {
+  const config = await readSettings(req.payload);
+  const { gitCheck } = await checkRepository(config, new Date().toISOString(), [], fetch, true);
+  return gitCheck;
+});
+
+resolver.define('saveConfig', async (req) => {
+  const saved = await saveRepoConfig(await readSettings(req.payload));
   return { ...saved, token: saved.token ? '••••••••' : '' };
 });
 
