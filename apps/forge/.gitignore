@@ -3,3 +3,4 @@ dist/
 .forge/
 *.log
 .env
+static/shipguard/

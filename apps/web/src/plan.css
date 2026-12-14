@@ -1,0 +1,118 @@
+.plan {
+  padding: var(--pad);
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.plan h2 small {
+  font-size: 12px;
+  color: var(--green);
+  white-space: nowrap;
+}
+.guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.guide {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  min-width: 0;
+}
+.guide h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.guide h3 span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  background: color-mix(in srgb, var(--green) 10%, var(--paper));
+  color: var(--green);
+  font-size: 14px;
+}
+.guide h3 .finished {
+  background: #007567;
+  color: white;
+}
+.guide .planSource {
+  align-self: flex-start;
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 42%, var(--paper));
+}
+.guide .planSource:hover {
+  background: var(--wash);
+}
+.guide ol {
+  margin: 14px 0 18px;
+  padding-left: 20px;
+}
+.guide li {
+  padding-left: 4px;
+}
+.guide li + li {
+  margin-top: 7px;
+}
+.guide li::marker {
+  color: var(--muted);
+  font-weight: 600;
+}
+.outcome {
+  background: var(--wash);
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: auto;
+  font-size: 13px;
+}
+.outcome div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.outcome button {
+  min-height: 34px;
+  padding: 5px 11px;
+}
+.outcome button:hover {
+  border-color: var(--green);
+}
+.outcome button[aria-pressed='true'] {
+  color: white;
+  background: #007567;
+  border-color: #007567;
+}
+.outcome p:not(:empty) {
+  margin-top: 10px;
+}
+.sessionNote {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 14px;
+}
+@media (max-width: 480px) {
+  .guide {
+    padding: 13px;
+  }
+  .plan h2 {
+    flex-wrap: wrap;
+  }
+  .outcome {
+    padding: 10px;
+  }
+  .outcome button {
+    padding: 5px 8px;
+  }
+}

@@ -18,9 +18,8 @@ modules:
       resource: main
       resolver:
         function: resolver
-      render: native
       title: ShipGuard Root-Cause Context
-      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      icon: resource:main;shield.svg
 
   trigger:
     - key: shipguard-issue-changed
@@ -120,7 +119,7 @@ modules:
 
 resources:
   - key: main
-    path: src/frontend/index.tsx
+    path: static/shipguard
 
 permissions:
   scopes:

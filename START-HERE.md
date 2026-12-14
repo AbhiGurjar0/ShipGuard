@@ -1,5 +1,36 @@
 # ShipGuard from scratch
 
+## V1 React panel
+
+The current Jira panel starts in [apps/web/src/main.tsx](apps/web/src/main.tsx). The [Forge manifest](apps/forge/manifest.yml) serves the built files from `apps/forge/static/shipguard`. [client.ts](apps/web/src/client.ts) calls the existing Forge resolvers. Read [Evidence.tsx](apps/web/src/Evidence.tsx) for evidence and the session checklist, [Settings.tsx](apps/web/src/Settings.tsx) for repository settings, and [style.css](apps/web/src/style.css) for the layout.
+
+For a local rehearsal, run these commands from the repository root.
+
+```sh
+cd apps/web
+npm ci
+npm run dev
+```
+
+Open the local address Vite prints. The demo switch alternates between complete and incomplete sample tickets. Try the commit details, plan checklist and simulated comment. Only the deployed Jira panel posts real comments.
+
+For a development deployment, build the frontend **before** packaging Forge. The generated output is ignored by Git. From the repository root on this Mac, run the following commands.
+
+```sh
+cd apps/web
+npm ci
+npm run build
+cd ../forge
+npm ci
+npm run typecheck
+npm test
+/opt/homebrew/bin/forge deploy -e development
+```
+
+## Original UI Kit walkthrough
+
+The rest of this guide describes the earlier UI Kit version. Its frontend examples are historical. Use the V1 entry points above for current UI work.
+
 **Start with [manifest.yml](apps/forge/manifest.yml).** Then follow one click from [the React panel](apps/forge/src/frontend/index.tsx) through [the resolver](apps/forge/src/resolvers/index.ts) to [analyzeJiraIssue](apps/forge/src/services/orchestrator.ts#L87). Those four files explain how the pieces connect. You can skip the scoring formulas on your first read.
 
 ## 1. What starts this app?

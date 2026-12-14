@@ -65,6 +65,7 @@ export interface RunbookMatch {
 export type VerdictLevel = 'BLOCK' | 'WARN' | 'SHIP';
 
 export interface AnalysisResult {
+  summary?: string;
   issueKey: string;
   analyzedAt: string;
   verdict: VerdictLevel;

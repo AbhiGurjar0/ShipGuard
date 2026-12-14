@@ -5,7 +5,7 @@ import { findMatchingRunbooks } from './confluenceDocs';
 import { DEFAULT_RISKY_FOLDERS, fetchGitCommitSignals } from './gitContext';
 import { findSimilarPastIncidents, withResolutionNotes } from './jiraHistory';
 import { synthesizeAnalysis } from './synthesizer';
-import { extractKeywords, runTriageChecks } from './triageChecks';
+import { extractKeywords, redactSecrets, runTriageChecks } from './triageChecks';
 
 const CONFIG_KEY = 'shipguard:repo-config';
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -103,7 +103,7 @@ export async function analyzeJiraIssue(
   issueKey: string,
   forceRefresh = false,
 ): Promise<AnalysisResult> {
-  const cacheKey = `shipguard:analysis:v4:${issueKey}`;
+  const cacheKey = `shipguard:analysis:v5:${issueKey}`;
   if (!forceRefresh) {
     const cached = (await kvs.get(cacheKey)) as AnalysisResult | undefined;
     if (cached?.historyStatus && cached.historyStatus !== 'unavailable' && Date.now() - Date.parse(cached.analyzedAt) < CACHE_TTL_MS) {
@@ -150,6 +150,7 @@ async function buildReport(
     cached: false,
   });
 
+  result.summary = redactSecrets(snapshot.summary).redacted;
   result.historyStatus = pastIncidents === null
     ? 'unavailable'
     : keywords.length ? 'searched' : 'no-keywords';
