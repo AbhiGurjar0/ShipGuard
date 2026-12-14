@@ -10,6 +10,7 @@ export interface RepoConfig {
 export interface IssueSnapshot {
   key: string;
   projectKey: string;
+  siteUrl: string;
   summary: string;
   description: string;
   createdAt: string;
@@ -40,6 +41,7 @@ export interface CommitSignal {
   touchedFiles: string[];
   riskyPathsMatched: string[];
   riskScore: number;
+  keywordHits?: number;
 }
 
 export interface PastIncident {
@@ -47,6 +49,7 @@ export interface PastIncident {
   summary: string;
   status: string;
   resolutionSummary: string;
+  resolutionNotes?: string;
   url: string;
   overlapScore: number;
 }
@@ -66,10 +69,12 @@ export interface AnalysisResult {
   analyzedAt: string;
   verdict: VerdictLevel;
   confidenceScore: number;
+  evidencePoints: { git: number; history: number; runbooks: number };
   likelyCause: string;
   triage: TriageChecklist;
   suspectCommits: CommitSignal[];
   pastIncidents: PastIncident[];
+  historyStatus?: 'searched' | 'unavailable' | 'no-keywords';
   runbooks: RunbookMatch[];
   fixPlan: string[];
   cached: boolean;

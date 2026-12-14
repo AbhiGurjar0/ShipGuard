@@ -62,6 +62,7 @@ export function scoreCommit(
     url: commit.url,
     touchedFiles: commit.files.slice(0, 15),
     riskyPathsMatched,
+    keywordHits,
     riskScore: Math.min(100, riskScore),
   };
 }
@@ -80,7 +81,13 @@ export async function fetchGitCommitSignals(
   }
 
   const lookbackMs = (config.lookbackHours || 72) * 3600 * 1000;
-  const issueTs = Date.parse(issueCreatedAtIso) || Date.now();
+  const issueTs = Date.parse(issueCreatedAtIso);
+  if (!Number.isFinite(issueTs)) return [];
+  const untilIso = new Date(issueTs).toISOString();
+  const inWindow = (date: string | undefined): date is string => {
+    const time = Date.parse(date ?? '');
+    return time >= issueTs - lookbackMs && time <= issueTs;
+  };
   const sinceIso = new Date(issueTs - lookbackMs).toISOString();
 
   const headers: Record<string, string> = {
@@ -96,16 +103,19 @@ export async function fetchGitCommitSignals(
   if (config.provider === 'github') {
     const listUrl = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(
       config.repo,
-    )}/commits?since=${encodeURIComponent(sinceIso)}&per_page=8`;
+    )}/commits?since=${encodeURIComponent(sinceIso)}&until=${encodeURIComponent(untilIso)}&per_page=8`;
     const listRes = await fetchImpl(listUrl, { headers });
     if (!listRes.ok) return [];
     const items = (await listRes.json()) as Array<{
       sha: string;
       html_url?: string;
-      commit?: { message?: string; author?: { name?: string; date?: string } };
+      commit?: { message?: string; committer?: { date?: string }; author?: { name?: string; date?: string } };
     }>;
 
-    for (const item of items.slice(0, 5)) {
+    for (const item of items) {
+      if (rawCommits.length === 5) break;
+      const committedAt = item.commit?.committer?.date ?? item.commit?.author?.date;
+      if (!inWindow(committedAt)) continue;
       let files: string[] = [];
       const detailUrl = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(
         config.repo,
@@ -119,7 +129,7 @@ export async function fetchGitCommitSignals(
         sha: item.sha,
         message: item.commit?.message || '',
         author: item.commit?.author?.name || 'unknown',
-        committedAt: item.commit?.author?.date || issueCreatedAtIso,
+        committedAt,
         url: item.html_url || '',
         files,
       });
@@ -139,12 +149,13 @@ export async function fetchGitCommitSignals(
         links?: { html?: { href?: string } };
       }>;
     };
-    for (const item of (bbData.values || []).slice(0, 5)) {
+    for (const item of bbData.values || []) {
+      if (!inWindow(item.date)) continue;
       rawCommits.push({
         sha: item.hash,
         message: item.message || '',
         author: item.author?.raw || 'unknown',
-        committedAt: item.date || issueCreatedAtIso,
+        committedAt: item.date,
         url: item.links?.html?.href || '',
         files: [],
       });

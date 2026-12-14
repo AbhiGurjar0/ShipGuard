@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import {
   analyzeJiraIssue,
   getRepoConfig,
+  investigateForUser,
   postClarificationComment,
   saveRepoConfig,
 } from '../services/orchestrator';
@@ -15,7 +16,7 @@ resolver.define('analyzeIssue', async (req) => {
   if (!issueKey) {
     throw new Error('Missing issueKey in resolver context');
   }
-  return analyzeJiraIssue(issueKey, forceRefresh);
+  return investigateForUser(issueKey, forceRefresh);
 });
 
 resolver.define('getConfig', async () => {

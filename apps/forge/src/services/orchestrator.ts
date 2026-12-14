@@ -3,7 +3,7 @@ import { kvs } from '@forge/kvs';
 import { AnalysisResult, IssueSnapshot, RepoConfig } from '../types';
 import { findMatchingRunbooks } from './confluenceDocs';
 import { DEFAULT_RISKY_FOLDERS, fetchGitCommitSignals } from './gitContext';
-import { findSimilarPastIncidents } from './jiraHistory';
+import { findSimilarPastIncidents, withResolutionNotes } from './jiraHistory';
 import { synthesizeAnalysis } from './synthesizer';
 import { extractKeywords, runTriageChecks } from './triageChecks';
 
@@ -49,10 +49,8 @@ export async function saveRepoConfig(config: RepoConfig): Promise<RepoConfig> {
   return sanitized;
 }
 
-export async function fetchIssueSnapshot(issueKey: string): Promise<IssueSnapshot> {
-  const res = await api
-    .asApp()
-    .requestJira(
+export async function fetchIssueSnapshot(issueKey: string, client = api.asApp()): Promise<IssueSnapshot> {
+  const res = await client.requestJira(
       route`/rest/api/3/issue/${issueKey}?fields=summary,description,created,labels,components,project`,
     );
   if (!res.ok) {
@@ -60,6 +58,7 @@ export async function fetchIssueSnapshot(issueKey: string): Promise<IssueSnapsho
   }
   const data = (await res.json()) as {
     key: string;
+    self?: string;
     fields?: {
       summary?: string;
       description?: unknown;
@@ -70,12 +69,28 @@ export async function fetchIssueSnapshot(issueKey: string): Promise<IssueSnapsho
     };
   };
 
+  // Forge can return API gateway URLs in issue.self. Browser links need the site base URL.
+  let siteUrl = data.self ? new URL(data.self).origin : '';
+  if (!siteUrl || siteUrl === 'https://api.atlassian.com') {
+    siteUrl = '';
+    try {
+      const info = await client.requestJira(route`/rest/api/3/serverInfo`);
+      if (info.ok) {
+        const { baseUrl } = await info.json() as { baseUrl?: string };
+        if (baseUrl?.startsWith('https://')) siteUrl = new URL(baseUrl).origin;
+      }
+    } catch {
+      console.warn('Using relative links because the Jira site URL was unavailable');
+    }
+  }
+
   return {
+    siteUrl,
     key: data.key || issueKey,
     projectKey: data.fields?.project?.key || issueKey.split('-')[0],
     summary: data.fields?.summary || '',
     description: extractPlainDescription(data.fields?.description),
-    createdAt: data.fields?.created || new Date().toISOString(),
+    createdAt: data.fields?.created || '',
     labels: data.fields?.labels || [],
     components: (data.fields?.components || []).map((c) => c.name),
   };
@@ -88,10 +103,10 @@ export async function analyzeJiraIssue(
   issueKey: string,
   forceRefresh = false,
 ): Promise<AnalysisResult> {
-  const cacheKey = `shipguard:analysis:${issueKey}`;
+  const cacheKey = `shipguard:analysis:v4:${issueKey}`;
   if (!forceRefresh) {
     const cached = (await kvs.get(cacheKey)) as AnalysisResult | undefined;
-    if (cached && Date.now() - Date.parse(cached.analyzedAt) < CACHE_TTL_MS) {
+    if (cached?.historyStatus && cached.historyStatus !== 'unavailable' && Date.now() - Date.parse(cached.analyzedAt) < CACHE_TTL_MS) {
       return { ...cached, cached: true };
     }
   }
@@ -101,6 +116,16 @@ export async function analyzeJiraIssue(
     getRepoConfig(),
   ]);
 
+  const result = await buildReport(snapshot, config, api.asApp());
+  await kvs.set(cacheKey, result);
+  return result;
+}
+
+async function buildReport(
+  snapshot: IssueSnapshot,
+  config: RepoConfig,
+  client: ReturnType<typeof api.asApp>,
+): Promise<AnalysisResult> {
   const triage = runTriageChecks(snapshot.summary, snapshot.description);
   const keywords = extractKeywords(
     `${snapshot.summary} ${snapshot.components.join(' ')} ${snapshot.labels.join(' ')}`,
@@ -108,21 +133,42 @@ export async function analyzeJiraIssue(
 
   const [suspectCommits, pastIncidents, runbooks] = await Promise.all([
     fetchGitCommitSignals(config, snapshot.createdAt, keywords),
-    findSimilarPastIncidents(snapshot.key, snapshot.projectKey, keywords),
-    findMatchingRunbooks(keywords),
+    findSimilarPastIncidents(snapshot.key, snapshot.projectKey, keywords, client),
+    findMatchingRunbooks(keywords, client),
   ]);
+
+  for (const item of [...(pastIncidents ?? []), ...runbooks]) {
+    if (item.url.startsWith('/')) item.url = snapshot.siteUrl + item.url;
+  }
 
   const result = synthesizeAnalysis({
     issueKey: snapshot.key,
     triage,
     suspectCommits,
-    pastIncidents,
+    pastIncidents: pastIncidents ?? [],
     runbooks,
     cached: false,
   });
 
-  await kvs.set(cacheKey, result);
+  result.historyStatus = pastIncidents === null
+    ? 'unavailable'
+    : keywords.length ? 'searched' : 'no-keywords';
   return result;
+}
+
+// MCP callers must be able to read each source themselves. Never reuse the app cache.
+export async function investigateForMcp(issueKey: string): Promise<AnalysisResult> {
+  const client = api.asUser();
+  const snapshot = await fetchIssueSnapshot(issueKey, client);
+  const config = await getRepoConfig();
+  const report = await buildReport(snapshot, { ...config, token: '' }, client);
+  return { ...report, pastIncidents: await withResolutionNotes(report.pastIncidents) };
+}
+
+// Fetch description excerpts with the current user's permissions, outside shared storage.
+export async function investigateForUser(issueKey: string, forceRefresh = false): Promise<AnalysisResult> {
+  const report = await analyzeJiraIssue(issueKey, forceRefresh);
+  return { ...report, pastIncidents: await withResolutionNotes(report.pastIncidents) };
 }
 
 export async function postClarificationComment(

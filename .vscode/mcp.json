@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "shipguard": {
+      "type": "http",
+      "url": "https://mcp.atlassian.com/forge/2be95b64-430f-442e-b802-1803954ecd15"
+    }
+  }
+}

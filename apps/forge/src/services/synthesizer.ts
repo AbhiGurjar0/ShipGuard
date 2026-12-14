@@ -19,16 +19,19 @@ export function synthesizeAnalysis(params: {
   cached?: boolean;
 }): AnalysisResult {
   const { issueKey, triage, suspectCommits, pastIncidents, runbooks, cached = false } = params;
-  const topCommit = suspectCommits[0];
+  const topCommit = suspectCommits.find(commit =>
+    (commit.keywordHits ?? 0) > 0 || commit.riskyPathsMatched.length > 0,
+  );
   const topIncident = pastIncidents[0];
   const topRunbook = runbooks[0];
 
-  let confidenceScore = 20;
-  if (topCommit) confidenceScore += Math.round(topCommit.riskScore * 0.45);
-  if (topIncident) confidenceScore += 20;
-  if (topRunbook) confidenceScore += 10;
-  if (triage.completenessScore >= 60) confidenceScore += 15;
-  confidenceScore = Math.min(98, confidenceScore);
+  // Evidence points measure relevance. Recency alone earns no points.
+  const evidencePoints = {
+    git: topCommit ? Math.round(topCommit.riskScore * 0.4) : 0,
+    history: Math.round((topIncident?.overlapScore ?? 0) * 0.4),
+    runbooks: Math.round((topRunbook?.relevanceScore ?? 0) * 0.2),
+  };
+  const confidenceScore = evidencePoints.git + evidencePoints.history + evidencePoints.runbooks;
 
   let verdict: VerdictLevel = 'SHIP';
   if ((topCommit && topCommit.riskScore >= 65) || triage.completenessScore < 40) {
@@ -37,45 +40,31 @@ export function synthesizeAnalysis(params: {
     verdict = 'WARN';
   }
 
-  const causeParts: string[] = [];
-  if (topCommit) {
-    const pathHint =
-      topCommit.riskyPathsMatched.length > 0
-        ? topCommit.riskyPathsMatched[0]
-        : topCommit.touchedFiles[0] || 'recent changes';
-    causeParts.push(`Commit ${topCommit.shortSha} modified ${pathHint} (${topCommit.hoursBeforeIssue}h before ticket)`);
-  }
-  if (topIncident) {
-    causeParts.push(`matches past resolved ticket ${topIncident.key}`);
-  }
-  if (causeParts.length === 0) {
-    causeParts.push(
-      triage.completenessScore < 50
-        ? 'Insufficient diagnostic context in ticket; request missing logs/repro steps first'
-        : 'No high-risk recent commit detected; check runbooks and service logs',
-    );
-  }
-
+  const leads: string[] = [];
   const fixPlan: string[] = [];
   if (topCommit) {
-    fixPlan.push(`Inspect diff for ${topCommit.shortSha} (${topCommit.message}) and verify rollback impact.`);
+    leads.push(`Inspect commit ${topCommit.shortSha} for related changes.`);
+    fixPlan.push(`Compare the diff for ${topCommit.shortSha} with the failing code path and verify deployment timing.`);
   }
   if (topIncident) {
-    fixPlan.push(`Review resolution of ${topIncident.key}: "${topIncident.summary}".`);
+    leads.push(`Compare symptoms with ${topIncident.key}.`);
+    fixPlan.push(`Review ${topIncident.key} and check whether its resolution applies here.`);
   }
   if (topRunbook) {
-    fixPlan.push(`Follow Confluence runbook "${topRunbook.title}".`);
+    fixPlan.push(`Check “${topRunbook.title}” for applicable diagnostic steps.`);
   }
-  if (triage.missingQuestions.length > 0) {
-    fixPlan.push(`Ask reporter for ${triage.missingItems.join(', ')}.`);
+  if (triage.missingQuestions.length) {
+    fixPlan.push(`Ask the reporter for ${triage.missingItems.join(', ')}.`);
   }
+  if (!fixPlan.length) fixPlan.push('Reproduce the issue and compare the stack trace with service logs.');
 
   return {
     issueKey,
     analyzedAt: new Date().toISOString(),
     verdict,
     confidenceScore,
-    likelyCause: causeParts.join('; '),
+    evidencePoints,
+    likelyCause: ['Root cause unconfirmed.', ...leads].join(' '),
     triage,
     suspectCommits,
     pastIncidents,

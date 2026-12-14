@@ -1,0 +1,64 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { handler } from '../src/actions/mcpInvestigate';
+
+const mocks = vi.hoisted(() => ({
+  jira: vi.fn(), confluence: vi.fn(), get: vi.fn(), set: vi.fn(), git: vi.fn(),
+}));
+vi.mock('@forge/api', () => ({
+  default: { asUser: () => ({ requestJira: mocks.jira, requestConfluence: mocks.confluence }) },
+  route: String.raw,
+}));
+vi.mock('@forge/kvs', () => ({ kvs: mocks }));
+
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('connects VS Code to this app and exposes only the GET investigation', () => {
+  const manifest = parse(readFileSync('manifest.yml', 'utf8'));
+  const config = JSON.parse(readFileSync('../../.vscode/mcp.json', 'utf8'));
+  expect(config.servers.shipguard.url).toBe('https://mcp.atlassian.com/forge/' + manifest.app.id.split('/').pop());
+  const modules = manifest.modules;
+  expect(modules['rovo:mcp'][0].tools).toEqual(['shipguard-investigate']);
+  expect(modules.action).toContainEqual(expect.objectContaining({
+    key: 'shipguard-investigate', function: 'mcp-investigate', actionVerb: 'GET',
+  }));
+  expect(modules.function).toContainEqual({ key: 'mcp-investigate', handler: 'actions/mcpInvestigate.handler' });
+});
+
+it('rejects malformed issue keys before reading any data', async () => {
+  expect(await handler({ issueKey: 'CLSD-6 or project=TEST' })).toHaveProperty('error');
+  expect(mocks.jira).not.toHaveBeenCalled();
+  expect(mocks.get).not.toHaveBeenCalled();
+});
+
+it('stops on denied access without consulting a shared report', async () => {
+  mocks.jira.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  expect(await handler({ issueKey: 'CLSD-6' })).toHaveProperty('error');
+  expect(mocks.get).not.toHaveBeenCalled();
+  expect(mocks.confluence).not.toHaveBeenCalled();
+});
+
+it('reads as the caller, returns evidence and never sends the stored Git credential', async () => {
+  mocks.jira.mockResolvedValueOnce(Response.json({
+    key: 'CLSD-6', self: 'https://api.atlassian.com/ex/jira/site/rest/api/3/issue/6',
+    fields: { summary: 'Checkout fails', description: 'private raw text', created: '2026-12-10T05:00:00Z' },
+  })).mockResolvedValueOnce(Response.json({ baseUrl: 'https://example.atlassian.net' }))
+    .mockResolvedValueOnce(Response.json({ issues: [{ key: 'CLSD-7', fields: { summary: 'Checkout' } }] }))
+    .mockResolvedValueOnce(Response.json({ issues: [] }));
+  mocks.confluence.mockResolvedValueOnce(Response.json({ results: [{ id: '1', title: 'Checkout runbook' }] }));
+  mocks.get.mockResolvedValue({ owner: 'org', repo: 'repo', token: 'fixture-credential' });
+  vi.stubGlobal('fetch', mocks.git.mockResolvedValue(Response.json([])));
+  const report = await handler({ issueKey: ' clsd-6 ' });
+  expect(report).toMatchObject({
+    issueKey: 'CLSD-6', matchedIncidents: [{ url: 'https://example.atlassian.net/browse/CLSD-7' }],
+    runbooks: [{ title: 'Checkout runbook' }],
+  });
+  expect(mocks.get.mock.calls).toEqual([['shipguard:repo-config']]);
+  expect(mocks.set).not.toHaveBeenCalled();
+  expect(mocks.git.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
+  expect(JSON.stringify(report)).not.toMatch(/fixture-credential|private raw text/);
+});
