@@ -62,3 +62,38 @@ it('reads as the caller, returns evidence and never sends the stored Git credent
   expect(mocks.git.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
   expect(JSON.stringify(report)).not.toMatch(/fixture-credential|private raw text/);
 });
+
+it('rechecks linked release visibility and removes the previous conclusion after access loss', async () => {
+  const issue = (key: string, description: string) => Response.json({
+    key, self: 'https://example.atlassian.net/rest/api/3/issue/' + key,
+    fields: { description, project: { key: 'SHOP' }, updated: 'revision-1' },
+  });
+  const incident = `ShipGuard incident v1
+service=invoice
+environment=production
+firstObserved=2026-12-16T09:12:00Z
+affectedBuild=40
+releaseIssue=SHOP-77`;
+  const releases = `ShipGuard releases v1
+service=invoice
+environment=production
+baseline=39
+coverage=all-traffic
+changes=complete-since-baseline
+candidate=csv|CSV encoding
+candidate=menu|Download menu
+build=40|2026-12-16T09:00:00Z|2026-12-16T10:00:00Z|csv`;
+  mocks.jira.mockResolvedValueOnce(issue('SHOP-99', incident))
+    .mockResolvedValueOnce(issue('SHOP-77', releases))
+    .mockResolvedValueOnce(issue('SHOP-99', incident))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  const run = () => handler({ issueKey: 'SHOP-99' });
+  expect(await run()).toMatchObject({ investigation: {
+    active: [{ title: 'CSV encoding' }], setAside: [{ id: 'menu' }],
+    source: { url: 'https://example.atlassian.net/browse/SHOP-77', revision: 'revision-1' },
+  } });
+  const restricted = await run();
+  expect(restricted).toMatchObject({ investigation: { status: 'unknown', active: [], setAside: [] } });
+  expect(JSON.stringify(restricted)).not.toMatch(/CSV encoding|Download menu|SHOP-77/);
+  expect(mocks.set).not.toHaveBeenCalled();
+});

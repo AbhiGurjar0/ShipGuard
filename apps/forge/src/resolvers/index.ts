@@ -1,9 +1,10 @@
 import { checkRepository } from '../services/gitContext';
+import { panelReport } from '../services/panel';
 import Resolver from '@forge/resolver';
 import {
   analyzeJiraIssue,
   getRepoConfig,
-  investigateForUser,
+  saveIncident,
   postClarificationComment,
   saveRepoConfig,
 } from '../services/orchestrator';
@@ -11,14 +12,16 @@ import { RepoConfig } from '../types';
 
 const resolver = new Resolver();
 
-resolver.define('analyzeIssue', async (req) => {
-  const issueKey = String(req.payload?.issueKey || req.context?.extension?.issue?.key || '');
-  const forceRefresh = Boolean(req.payload?.forceRefresh);
-  if (!issueKey) {
-    throw new Error('Missing issueKey in resolver context');
-  }
-  return investigateForUser(issueKey, forceRefresh);
-});
+for (const operation of ['analyzeIssue', 'getChecks', 'recordCheck']) {
+  resolver.define(operation, async req => panelReport(
+    String(req.context?.extension?.issue?.key || ''),
+    String(req.context.accountId || ''),
+    operation === 'recordCheck' ? req.payload ?? {} : undefined,
+  ));
+}
+
+resolver.define('saveIncident', req =>
+  saveIncident(String(req.context?.extension?.issue?.key || ''), req.payload));
 
 resolver.define('getConfig', async () => {
   const cfg = await getRepoConfig();
@@ -53,7 +56,7 @@ resolver.define('saveConfig', async (req) => {
 });
 
 resolver.define('postClarification', async (req) => {
-  const issueKey = String(req.payload?.issueKey || req.context?.extension?.issue?.key || '');
+  const issueKey = String(req.context?.extension?.issue?.key || '');
   const questions = Array.isArray(req.payload?.questions)
     ? req.payload.questions.map(String)
     : [];

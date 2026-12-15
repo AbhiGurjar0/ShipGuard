@@ -1,3 +1,6 @@
+import { IncidentEditor } from './IncidentEditor';
+import { followUp, decisionDelta } from '../../forge/src/services/checks';
+import { ReleaseDecision } from './ReleaseDecision';
 import { Repository, verdictReason } from './Repository';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -17,8 +20,8 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import type { AnalysisResult, RepoConfig } from '../../forge/src/types';
-import { analyze, config, demo, post, timed } from './client';
+import type { AnalysisResult, RepoConfig, PanelReport, InvestigationCheck, CheckAnswer } from '../../forge/src/types';
+import { getChecks, recordCheck, saveIncident, config, demo, post, timed } from './client';
 import { Settings } from './Settings';
 import { Plan } from './Plan';
 import { Evidence } from './Evidence';
@@ -50,7 +53,7 @@ function Overview({
           <span>{r.issueKey}</span>
         </div>
         <h1>{r.summary || 'Incident investigation'}</h1>
-        <p>{verdictReason(r)}</p>
+        <p>{r.investigation ? 'Advisory assessment · Root cause unconfirmed.' : verdictReason(r)}</p>
       </div>
       <Repository
         check={r.gitCheck}
@@ -58,6 +61,7 @@ function Overview({
         configure={configure}
         retry={retry}
       />
+      <details className="scoring"><summary>How we decided · {r.confidenceScore} evidence points · {r.triage.completenessScore}% complete</summary>
       <div className="metrics">
         <div className="score">
           <div className="metricTitle">
@@ -110,6 +114,8 @@ function Overview({
           </div>
         </div>
       </div>
+      <p>Evidence uses the strongest relevant Git, Jira and runbook matches weighted 40%, 40% and 20%. Completeness adds stack trace (35), steps (30), environment (20) and error code (15).</p>
+      </details>
     </section>
   );
 }
@@ -131,8 +137,15 @@ function Diagnostics({
     ['Error code', t.hasErrorCode],
   ] as const;
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(t.missingQuestions.join('\n'));
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const suggested = followUp(report);
+  const [text, setText] = useState(suggested ?? '');
+  const facts = JSON.stringify([report.issueRevision, report.investigation?.source?.revision, suggested]);
+  const [reviewed, setReviewed] = useState(facts);
+  const stale = reviewed !== facts;
+  useEffect(() => {
+    if (!editing) { setText(suggested ?? ''); setReviewed(facts); setState('idle'); }
+  }, [facts, editing]);
   const sending = state === 'sending';
   async function submit() {
     onBusy(true);
@@ -173,11 +186,11 @@ function Diagnostics({
           {demo ? 'Demo complete. No comment sent.' : 'Questions posted to ' + report.issueKey}
         </p>
       ) : (
-        t.missingQuestions.length > 0 &&
+        (suggested || editing) &&
         (editing ? (
           <div className="editor">
             <label>
-              Review questions for {report.issueKey}
+              Review question for {report.issueKey}
               <textarea
                 value={text}
                 rows={7}
@@ -186,17 +199,19 @@ function Diagnostics({
                 onChange={(e) => setText(e.target.value)}
               />
             </label>
-            <small>Each line becomes a bullet in one Jira comment from ShipGuard.</small>
+            <small>Each line becomes a bullet in one Jira comment under your name.</small>
             {state === 'error' && (
               <p role="alert">Posting unconfirmed. Check the ticket before trying again.</p>
             )}
+            {stale && <p role="alert">Evidence changed. Suggested question: {suggested || 'No further details needed.'}
+              <button disabled={sending || refreshing} onClick={() => setReviewed(facts)}>Keep my edited draft</button></p>}
             <div className="actions">
               <button disabled={sending} onClick={() => setEditing(false)}>
                 Cancel
               </button>
               <button
                 className="primary"
-                disabled={sending || refreshing || !text.trim()}
+                disabled={sending || refreshing || stale || !text.trim()}
                 onClick={submit}
               >
                 <Send />
@@ -207,7 +222,7 @@ function Diagnostics({
         ) : (
           <button onClick={() => setEditing(true)}>
             <MessageSquare />
-            Review questions
+            Review question
           </button>
         ))
       )}
@@ -216,28 +231,58 @@ function Diagnostics({
 }
 
 function App() {
-  const [report, setReport] = useState<AnalysisResult>();
+  const [report, setReport] = useState<PanelReport>();
   const [settings, setSettings] = useState<RepoConfig>();
   const [showSettings, setShowSettings] = useState(false);
   const [busy, setBusy] = useState(true);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(false);
   const [configError, setConfigError] = useState(false);
+  const [changes, setChanges] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
   const latestRequest = useRef(0);
-  async function load(force = false) {
+  async function load() {
     const request = ++latestRequest.current;
     setBusy(true);
-    setReport(undefined);
+
     setError(false);
     try {
-      const next = await timed(analyze(force));
-      if (request === latestRequest.current) setReport(next);
+      const next = await timed(getChecks());
+      if (request === latestRequest.current) {
+        setChanges(decisionDelta(report, next));
+        setReport(next);
+      }
     } catch {
-      if (request === latestRequest.current) setError(true);
+      if (request === latestRequest.current) { setReport(undefined); setError(true); }
     } finally {
       if (request === latestRequest.current) setBusy(false);
     }
+  }
+  async function saveCheck(check: InvestigationCheck, answer: CheckAnswer) {
+    setPosting(true);
+    setNotice('');
+    try {
+      const next = await timed(recordCheck({ id: check.id, revision: check.revision, answer }));
+      setChanges(decisionDelta(report, next));
+      setReport(next);
+    } catch {
+      await load();
+      setNotice('Answer unconfirmed. Review the latest evidence before trying again.');
+    } finally { setPosting(false); }
+  }
+  async function editIncident(block: string) {
+    setPosting(true);
+    setNotice('');
+    try {
+      await timed(saveIncident(block, report?.issueRevision));
+      await load();
+      setNotice(demo ? 'Sample updated in this browser.' : 'Jira incident details updated.');
+      return true;
+    } catch {
+      await load();
+      setNotice('Save unconfirmed. Check access and the latest description. Edit rich formatting directly in Jira.');
+      return false;
+    } finally { setPosting(false); }
   }
   async function loadSettings() {
     setConfigError(false);
@@ -271,6 +316,7 @@ function App() {
             {location.search ? 'Complete demo' : 'Incomplete demo'} <ArrowUpRight />
           </a>
         )}
+        {demo && <a className="demo" href="?release=complete">Release demo</a>}
         {!showSettings && (
           <div className="actions">
             <button
@@ -287,7 +333,7 @@ function App() {
               disabled={busy || posting}
               onClick={() => {
                 setNotice('');
-                void load(true);
+                void load();
               }}
             >
               <RefreshCw className={busy ? 'spin' : ''} />
@@ -296,6 +342,26 @@ function App() {
           </div>
         )}
       </header>
+      {demo && !showSettings && location.search.includes('release=') && (
+        <nav className="releaseScenarios" aria-label="Sample release records">
+          {Object.entries({
+            partial: 'Partial list',
+            complete: 'Complete list',
+            conflict: 'Conflict',
+            later: 'Later build',
+          }).map(([scenario, label]) => (
+            <a key={scenario} href={'?release=' + scenario}
+              aria-current={new URLSearchParams(location.search).get('release') === scenario ? 'page' : undefined}>
+              {label}
+            </a>
+          ))}
+          <button className="plain" disabled={posting || busy} onClick={() => {
+            localStorage.removeItem('shipguard:sample:incident:' + location.search);
+            localStorage.removeItem('shipguard:sample:checks:SHOP-142');
+            location.reload();
+          }}>Reset release demo</button>
+        </nav>
+      )}
       {showSettings && settings && (
         <Settings
           initial={settings}
@@ -304,14 +370,14 @@ function App() {
             if (saved) {
               setSettings(saved);
               setNotice('Repository settings saved.');
-              void load(true);
+              void load();
             }
           }}
         />
       )}
       <div hidden={showSettings}>
         {notice && (
-          <div className="banner success" role="status">
+          <div className="banner" role="status">
             {notice}
             <button className="plain" aria-label="Dismiss" onClick={() => setNotice('')}>
               <X />
@@ -326,7 +392,7 @@ function App() {
         {error && (
           <div className="banner" role="alert">
             Analysis failed. Check Jira access and retry.
-            <button onClick={() => load(true)}>Retry</button>
+            <button onClick={() => load()}>Retry</button>
           </div>
         )}
         {busy && !report && (
@@ -336,11 +402,20 @@ function App() {
           </div>
         )}
         {report && (
-          <div className="report" aria-busy={busy}>
+          <div className="report" key={report.issueKey} aria-busy={busy || posting}>
+            {busy && <p role="status" className="banner">Refreshing · Showing previous evidence</p>}
+            <div className="incidentTools">
+              <IncidentEditor report={report} disabled={busy || posting} save={editIncident} />
+            </div>
+            <div role="status" aria-live="polite">
+              {!!changes.length && <div className="banner"><strong>Changed since last check</strong>
+                <ul>{changes.map((change, index) => <li key={index}>{change}</li>)}</ul></div>}
+            </div>
+            {report.investigation && <ReleaseDecision key={report.analyzedAt} decision={report.investigation} />}
             <Overview
               report={report}
               configure={settings && !posting ? configure : undefined}
-              retry={!posting ? () => load(true) : undefined}
+              retry={!posting && !busy ? () => load() : undefined}
             />
             <div className="meta">
               <Clock3 />
@@ -352,7 +427,7 @@ function App() {
                 minute: '2-digit',
               })}
             </div>
-            <Plan key={report.analyzedAt} report={report} />
+            <Plan report={report} disabled={busy || posting} save={saveCheck} />
             <div className="layout">
               <Evidence
                 key={report.analyzedAt}
@@ -361,10 +436,10 @@ function App() {
               />
               <aside>
                 <Diagnostics
-                  key={report.analyzedAt + '-details'}
+
                   report={report}
                   onBusy={setPosting}
-                  refreshing={busy}
+                  refreshing={busy || posting}
                 />
               </aside>
             </div>

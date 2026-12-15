@@ -8,12 +8,14 @@ export interface RepoConfig {
 }
 
 export interface IssueSnapshot {
+  id?: string;
   key: string;
   projectKey: string;
   siteUrl: string;
   summary: string;
   description: string;
   createdAt: string;
+  updatedAt?: string;
   labels: string[];
   components: string[];
 }
@@ -75,6 +77,9 @@ export interface GitCheck {
 }
 
 export interface AnalysisResult {
+  issueId?: string;
+  issueRevision?: string;
+  investigation?: Investigation;
   gitCheck?: GitCheck;
   summary?: string;
   issueKey: string;
@@ -90,4 +95,44 @@ export interface AnalysisResult {
   runbooks: RunbookMatch[];
   fixPlan: string[];
   cached: boolean;
+}
+
+export interface ReleaseLead {
+  id: string;
+  title: string;
+  sha?: string;
+  state: 'present' | 'absent-in-record' | 'unknown' | 'conflict';
+  reason: string;
+}
+
+export interface Investigation {
+  builds?: { version: string; start: string; end: string; included: string[] }[];
+  status: 'matched' | 'partial' | 'unknown' | 'conflict' | 'invalid';
+  question: string;
+  active: ReleaseLead[];
+  setAside: ReleaseLead[];
+  incident?: { service: string; environment: string; firstObserved: string; affectedBuild: string };
+  source?: { key: string; url: string; revision: string; origin: 'team' };
+}
+
+export type CheckAnswer = 'yes' | 'no' | 'unsure' | 'undo';
+export interface CheckEvent {
+  id: string;
+  revision: string;
+  answer: CheckAnswer;
+  at: string;
+}
+export interface InvestigationCheck {
+  id: string;
+  revision: string;
+  title: string;
+  question: string;
+  url?: string;
+  link?: string;
+  advice: Record<Exclude<CheckAnswer, 'undo'>, string>;
+}
+export interface PanelReport extends AnalysisResult {
+  checks: InvestigationCheck[];
+  history: CheckEvent[];
+  historyUnavailable?: boolean;
 }

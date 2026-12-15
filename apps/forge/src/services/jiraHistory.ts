@@ -1,3 +1,4 @@
+import { JiraNode, plainText } from './jiraText';
 import api, { route } from '@forge/api';
 import { redactSecrets } from './triageChecks';
 import { PastIncident } from '../types';
@@ -57,19 +58,6 @@ export async function findSimilarPastIncidents(
     console.warn('Jira history request or response failed');
     return null;
   }
-}
-
-interface JiraNode {
-  type?: string;
-  text?: string;
-  content?: JiraNode[];
-}
-
-function plainText(node: JiraNode): string {
-  if (node.type === 'hardBreak') return '\n';
-  if (node.text) return node.text;
-  const text = (node.content ?? []).map(plainText).join('');
-  return ['paragraph', 'heading', 'codeBlock'].includes(node.type ?? '') ? text + '\n' : text;
 }
 
 export function resolutionExcerpt(description?: JiraNode | string | null): string {

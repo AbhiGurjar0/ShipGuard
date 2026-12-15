@@ -116,3 +116,9 @@
     padding: 5px 8px;
   }
 }
+.plan .guide, .plan details, .lastAnswer { margin-top: 14px; }
+.plan .planSource { margin-bottom: 12px; }
+.plan details > summary { font-weight: 600; padding: 8px 0; }
+.plan details p { margin: 8px 0; }
+.lastAnswer { color: var(--green); }
+.lastAnswer button { display: inline; }

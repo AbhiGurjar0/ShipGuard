@@ -18,6 +18,7 @@ export function formatInvestigation(analysis: AnalysisResult) {
   return {
     issueKey: analysis.issueKey,
     verdict: analysis.verdict,
+    investigation: analysis.investigation,
     confidenceScore: analysis.confidenceScore,
     evidencePoints: analysis.evidencePoints,
     scoreMeaning: 'Investigation evidence points out of 100. Causality is unverified.',

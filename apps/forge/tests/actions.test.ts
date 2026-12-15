@@ -3,33 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/services/orchestrator', () => ({
   investigateForUser: vi.fn(async (issueKey: string) => ({
     issueKey, verdict: 'BLOCK', confidenceScore: 85,
-    triage: { missingItems: [], completenessScore: 20 },
+    triage: { missingItems: [], missingQuestions: ["Share logs?", "Other question?"], completenessScore: 20 },
     suspectCommits: [], runbooks: [],
     pastIncidents: [{ key: 'SHOP-88', url: 'https://example.com/browse/SHOP-88', resolutionNotes: 'Reset session' }],
   })),
-  analyzeJiraIssue: vi.fn(async (issueKey: string) => ({
-    issueKey,
-    analyzedAt: '2026-12-12T00:00:00Z',
-    verdict: 'BLOCK',
-    confidenceScore: 85,
-    likelyCause: 'Commit a1f9c2d modified auth/session.ts',
-    triage: {
-      hasStacktrace: false,
-      hasReproSteps: false,
-      hasEnvironment: true,
-      hasErrorCode: false,
-      completenessScore: 20,
-      missingItems: ['Stacktrace / error log', 'Steps to reproduce', 'HTTP / error code'],
-      missingQuestions: ['Share stacktrace?', 'Steps to reproduce?'],
-      redactedText: 'Login broken',
-      secretsRedactedCount: 0,
-    },
-    suspectCommits: [],
-    pastIncidents: [],
-    runbooks: [],
-    fixPlan: ['Inspect diff'],
-    cached: false,
-  })),
+
 }));
 
 import { handler as investigateHandler } from '../src/actions/investigateIncident';
@@ -48,7 +26,7 @@ describe('Rovo actions', () => {
 
   it('draftMissingInfoReply formats missing questions cleanly', async () => {
     const res = await draftHandler({ issueKey: 'SHOP-142' });
-    expect(res).toMatchObject({ issueKey: 'SHOP-142' });
+    expect(res).toMatchObject({ issueKey: 'SHOP-142', missingQuestions: ['Share logs?'] });
     expect((res as { draft: string }).draft).toContain('SHOP-142');
   });
 });

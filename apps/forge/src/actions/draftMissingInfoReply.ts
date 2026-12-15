@@ -1,4 +1,5 @@
-import { analyzeJiraIssue } from '../services/orchestrator';
+import { followUp } from '../services/checks';
+import { investigateForUser } from '../services/orchestrator';
 
 interface ActionPayload {
   issueKey?: string;
@@ -9,8 +10,9 @@ export async function handler(payload: ActionPayload) {
   if (!issueKey) {
     return { error: 'issueKey is required' };
   }
-  const analysis = await analyzeJiraIssue(issueKey, false);
-  if (analysis.triage.missingQuestions.length === 0) {
+  const analysis = await investigateForUser(issueKey, false);
+  const question = followUp(analysis);
+  if (!question) {
     return {
       issueKey,
       draft: 'Ticket already has stacktrace, repro steps, environment, and error code.',
@@ -19,11 +21,11 @@ export async function handler(payload: ActionPayload) {
   }
   const draft = [
     `Hi — to help investigate ${issueKey} faster, could you share:`,
-    ...analysis.triage.missingQuestions.map((q) => `- ${q}`),
+    question,
   ].join('\n');
   return {
     issueKey,
     draft,
-    missingQuestions: analysis.triage.missingQuestions,
+    missingQuestions: [question],
   };
 }

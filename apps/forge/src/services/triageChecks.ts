@@ -13,10 +13,10 @@ const STACKTRACE_PATTERN =
   /(Traceback \(most recent call last\)|at\s+[\w.$<>]+\s*\([^)]+:\d+:\d+\)|Exception:|Error:\s+.+\n\s+at\s+|\.ts:\d+|\.py", line \d+)/i;
 
 const REPRO_PATTERN =
-  /(steps to reproduce|repro steps|how to reproduce|\b1\.\s+.+\n\s*2\.\s+|expected\b.*\bactual\b)/is;
+  /((?:steps to reproduce|repro steps|how to reproduce)[ \t]*(?::|-)?[ \t]*(?:\r?\n[ \t]*)?(?![a-z ]{2,20}:)\w|\b1\.\s+.+\n\s*2\.\s+|expected\b.*\bactual\b)/is;
 
 const ENV_PATTERN =
-  /(environment|prod|production|staging|browser|chrome|firefox|safari|node\s*v?\d+|os\s*:|macOS|windows|ubuntu|ios|android|version\s*[:=]?\s*v?\d+)/i;
+  /(\benvironment[ \t]*[:=][ \t]*\w+|\b(?:prod|production|staging)\b|browser|chrome|firefox|safari|node\s*v?\d+|os\s*:|macOS|windows|ubuntu|ios|android|version\s*[:=]?\s*v?\d+)/i;
 
 const ERROR_CODE_PATTERN =
   /(\b[45]\d{2}\b|\bERR_[A-Z0-9_]+\b|\bECONNREFUSED\b|\bETIMEDOUT\b|\bHTTP\s+[45]\d{2}\b)/i;

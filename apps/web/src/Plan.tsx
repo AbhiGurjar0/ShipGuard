@@ -1,214 +1,67 @@
 import { useState } from 'react';
-import {
-  ArrowUpRight,
-  ArrowDown,
-  Check,
-  ListChecks,
-  BookOpen,
-  History,
-  GitCommitHorizontal,
-  MessageSquare,
-  Search,
-} from 'lucide-react';
-import type { AnalysisResult } from '../../forge/src/types';
-import { openLink } from './client';
+import { Check, ListChecks } from 'lucide-react';
+import type { CheckAnswer, InvestigationCheck, PanelReport } from '../../forge/src/types';
+import { checkState } from '../../forge/src/services/checks';
+import { demo, openLink } from './client';
 import './plan.css';
 
-type Step = {
-  icon: typeof BookOpen;
-  label: string;
-  title: string;
-  url?: string;
-  instructions: string[];
-  question: string;
-  yes: string;
-  no: string;
-  unsure: string;
-};
+const labels = { yes: 'Yes', no: 'No', unsure: 'Not sure', undo: 'Undo' };
+const choices = ['yes', 'no', 'unsure'] as const;
 
-function stepsFor({
-  issueKey,
-  summary,
-  suspectCommits,
-  pastIncidents,
-  runbooks,
-  triage,
-}: AnalysisResult) {
-  const steps: Step[] = [];
-  const change = suspectCommits.find((c) => (c.keywordHits ?? 0) > 0 || c.riskyPathsMatched.length);
-  const incident = pastIncidents[0];
-  const doc = runbooks[0];
-  const error = triage.redactedText?.match(/\bHTTP\s*[: -]?\s*([45]\d\d)\b/i)?.[1];
-  const symptom = error ? 'HTTP ' + error : 'the reported error';
-  if (change)
-    steps.push({
-      icon: GitCommitHorizontal,
-      label: 'Open commit',
-      url: change.url,
-      title: 'Inspect commit ' + change.shortSha,
-      instructions: [
-        change.url
-          ? 'Read the changed lines in ' +
-            (change.riskyPathsMatched[0] || change.touchedFiles[0] || 'the affected files') +
-            '.'
-          : 'Find ' + change.shortSha + ' in your repository and open its changed files.',
-        'Check the deployment history. Was this version live when the error first appeared?',
-      ],
-      question: 'Did the deployed change touch the failing feature?',
-      yes: 'Test the same steps before and after the change in a test environment.',
-      no: 'Set this commit aside and check other changes that were live.',
-      unsure: 'Ask the release owner which version was running.',
-    });
-  if (incident)
-    steps.push({
-      icon: History,
-      label: 'Open ' + incident.key,
-      url: incident.url || '/browse/' + incident.key,
-      title: 'Compare with ' + incident.key,
-      instructions: [
-        'Open the past Jira ticket “' + incident.summary + '”.',
-        'Read the comments and resolution. Compare the action that failed and the error with ' +
-          issueKey +
-          '.',
-      ],
-      question: 'Do both tickets describe the same failure?',
-      yes: 'Check whether the previous fix is already in the affected version.',
-      no: 'Keep the two issues separate. Look for a closer match under Past bugs.',
-      unsure: 'Look for an error code or log entry in the older ticket.',
-    });
-  if (doc) {
-    const checkout =
-      /checkout/i.test(summary || '') && /log[ -]?in|sign[ -]?in/i.test(summary || '');
-    steps.push({
-      icon: BookOpen,
-      label: 'Open runbook',
-      url: doc.url,
-      title: 'Check the Confluence runbook',
-      instructions: [
-        'Open “' + doc.title + '” in Confluence.',
-        'Find the troubleshooting steps. Look for ' + symptom + ' or the action that failed.',
-        checkout
-          ? 'In a test account, sign in and open checkout without paying. Compare what happens with the guide.'
-          : 'Compare the guide’s symptoms with the steps and logs in ' + issueKey + '.',
-      ],
-      question: 'Does the guide describe the failure in ' + issueKey + '?',
-      yes: 'Note which check matched and the result you observed. Verify the cause before applying a fix.',
-      no: 'Skip this guide’s fix. Try another page under Runbooks below.',
-      unsure:
-        'Ask for the exact error and when it appears. If the page is restricted, request access in Confluence.',
-    });
+export function Plan({ report, disabled, save }: {
+  report: PanelReport;
+  disabled: boolean;
+  save: (check: InvestigationCheck, answer: CheckAnswer) => void;
+}) {
+  const [failed, setFailed] = useState('');
+  const { checks, history } = report;
+  const rows = checks.map(check => ({ check, ...checkState(check, history) }));
+  const pending = rows.filter(r => !r.answer || r.answer === 'unsure');
+  const current = pending.find(r => !r.answer) ?? pending[0];
+  function renderRow({ check, answer, stale }: typeof rows[number]) {
+    return (
+      <article className="guide" key={check.id}>
+        <h3>{answer && answer !== 'unsure' && <Check />} {check.title}</h3>
+        {check.url && <button className="planSource" onClick={() => {
+          if (check.url === '#ticket-details') document.getElementById('ticket-details')?.focus();
+          else openLink(check.url!).catch(() => setFailed(check.id));
+        }}>{check.link}</button>}
+        {failed === check.id && <small role="alert">Unable to open the source.</small>}
+        <div className="outcome" role="group" aria-label={check.question}>
+          {stale && <p className="missing">Needs recheck · Evidence changed</p>}
+          <strong>{check.question}</strong>
+          <div>
+            {choices.map(choice => <button key={choice} aria-pressed={answer === choice}
+              disabled={disabled || report.historyUnavailable || answer === choice}
+              onClick={() => save(check, choice)}>{labels[choice]}</button>)}
+            {answer && <button disabled={disabled} onClick={() => save(check, 'undo')}>Undo</button>}
+          </div>
+          {answer && <p role="status">{check.advice[answer]}</p>}
+        </div>
+      </article>
+    );
   }
-  if (triage.missingQuestions.length)
-    steps.push({
-      icon: MessageSquare,
-      label: 'Go to ticket details',
-      title: 'Fill in missing details',
-      instructions: [
-        'Check what’s missing in ' + issueKey + ' — ' + triage.missingItems.join(', ') + '.',
-        'Select Review questions under Ticket details. Edit the draft before posting it to Jira.',
-      ],
-      question: 'Do you have the missing details?',
-      yes: 'Add the details to the ticket description and re-run the analysis.',
-      no: 'Wait for the reporter to reply, then update the ticket.',
-      unsure: 'Review the latest Jira comments before asking again.',
-    });
-  if (!steps.length)
-    steps.push({
-      icon: Search,
-      title: 'Reproduce the failure',
-      label: 'Open ' + issueKey,
-      url: '/browse/' + issueKey,
-      instructions: [
-        'Repeat the reported steps in a test environment.',
-        'Compare the error and timestamp with service logs.',
-      ],
-      question: 'Can you reproduce the same error?',
-      yes: 'Record the steps and a sanitized log excerpt in Jira.',
-      no: 'Compare the test version and environment with the reporter’s.',
-      unsure: 'Ask for the exact steps and time of failure.',
-    });
-  return steps;
-}
-
-const options = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
-type Answer = keyof typeof options;
-export function Plan({ report }: { report: AnalysisResult }) {
-  const steps = stepsFor(report);
-  const [answers, setAnswers] = useState<Record<number, Answer | undefined>>({});
-  const [failed, setFailed] = useState<number>();
-  const count = Object.values(answers).filter((a) => a && a !== 'unsure').length;
+  const previous = rows.filter(x => x !== current);
+  const last = rows.find(r => r.check.id === history[0]?.id);
   return (
     <section className="card plan">
-      <h2>
-        <ListChecks />
-        Suggested fix plan
-        <small aria-live="polite">
-          {count}/{steps.length} checked
-        </small>
-      </h2>
-      <div className="guides">
-        {steps.map(({ icon: Icon, ...step }, i) => {
-          const answer = answers[i];
-          const done = answer && answer !== 'unsure';
-          return (
-            <article key={i} className="guide">
-              <h3>
-                <span className={done ? 'finished' : ''} aria-label={'Step ' + (i + 1)}>
-                  {done ? <Check /> : i + 1}
-                </span>
-                {step.title}
-              </h3>
-              <button
-                className="planSource"
-                onClick={async () => {
-                  setFailed(undefined);
-                  if (!step.url) {
-                    document.getElementById('ticket-details')?.focus();
-                    return;
-                  }
-                  try {
-                    await openLink(step.url);
-                  } catch {
-                    setFailed(i);
-                  }
-                }}
-              >
-                <Icon />
-                {step.label}
-                {step.url ? <ArrowUpRight /> : <ArrowDown />}
-              </button>
-              {failed === i && (
-                <p role="alert">Couldn’t open the page. Check your access and try again.</p>
-              )}
-              <ol>
-                {step.instructions.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ol>
-              <div className="outcome" role="group" aria-label={step.question}>
-                <strong>{step.question}</strong>
-                <div>
-                  {(Object.keys(options) as Answer[]).map((key) => (
-                    <button
-                      key={key}
-                      aria-pressed={answer === key}
-                      onClick={() =>
-                        setAnswers({ ...answers, [i]: answer === key ? undefined : key })
-                      }
-                    >
-                      {options[key]}
-                    </button>
-                  ))}
-                </div>
-                <p role="status">{answer && step[answer]}</p>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <p className="sessionNote">
-        Answers stay in this view until you reload or re-run analysis. They won’t update Jira.
-      </p>
+      <h2><ListChecks />Investigation plan <small>{rows.length - pending.length}/{rows.length} checked</small></h2>
+      {report.historyUnavailable && <p role="alert">Private checks unavailable. Re-run to retry.</p>}
+      {last?.answer && last !== current && <p role="status" className="lastAnswer">
+        {last.check.title} · {labels[last.answer]}. {last.check.advice[last.answer]}
+        <button className="plain" disabled={disabled} onClick={() => save(last.check, 'undo')}>Undo</button>
+      </p>}
+      {current ? renderRow(current) : <p role="status">All checks answered. Review the findings before acting.</p>}
+      {!!previous.length && <details><summary>Other checks ({previous.length})</summary>
+        <div className="guides">{previous.map(renderRow)}</div></details>}
+      {!!history.length && <details><summary>Answer history ({history.length})</summary>
+        {history.map((event, i) => {
+          const item = checks.find(c => c.id === event.id);
+          return <p key={i}>{new Date(event.at).toLocaleString()} · {item?.title} · {item?.question} ·
+            <strong> {event.answer === 'undo' ? 'Cleared' : labels[event.answer]}</strong>
+            {event.revision !== item?.revision && ' · Previous evidence'}</p>;
+        })}</details>}
+      <p className="sessionNote">{demo ? 'Demo answers saved in this browser.' : 'Private to you in ShipGuard.'} Answers never change Jira or verify a deployment.</p>
     </section>
   );
 }

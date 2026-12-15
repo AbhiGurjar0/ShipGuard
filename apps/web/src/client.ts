@@ -1,4 +1,5 @@
-import type { AnalysisResult, GitCheck, RepoConfig } from '../../forge/src/types';
+import { checksFor, recordAnswer, visibleHistory } from '../../forge/src/services/checks';
+import type { CheckAnswer, PanelReport, GitCheck, RepoConfig } from '../../forge/src/types';
 
 export const demo =
   import.meta.env.DEV &&
@@ -7,10 +8,6 @@ export const demo =
 const bridge = demo ? null : import('@forge/bridge');
 export const config = async () =>
   demo ? (await import('./demo')).settings : (await bridge!).invoke<RepoConfig>('getConfig');
-export const analyze = async (forceRefresh: boolean) =>
-  demo
-    ? (await import('./demo')).sample()
-    : (await bridge!).invoke<AnalysisResult>('analyzeIssue', { forceRefresh });
 type Draft = RepoConfig & { clearToken: boolean };
 export const testRepository = async (value: Draft) =>
   demo
@@ -41,4 +38,30 @@ export async function timed<T>(task: Promise<T>): Promise<T> {
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+
+type AnswerInput = { id: string; answer: CheckAnswer; revision: string };
+
+async function samplePanel(input?: AnswerInput): Promise<PanelReport> {
+  const report = await (await import('./demo')).sample();
+  const checks = checksFor(report, text => text);
+  const key = 'shipguard:sample:checks:' + report.issueKey;
+  let history = JSON.parse(localStorage.getItem(key) || '[]');
+  if (input) {
+    history = recordAnswer(history, checks, input);
+    localStorage.setItem(key, JSON.stringify(history));
+  }
+  return { ...report, checks, history: visibleHistory(history, checks) };
+}
+
+export const getChecks = () => demo ? samplePanel() : (bridge!).then(b => b.invoke<PanelReport>('getChecks'));
+export const recordCheck = (input: AnswerInput) => demo ? samplePanel(input) :
+  (bridge!).then(b => b.invoke<PanelReport>('recordCheck', input));
+export async function saveIncident(block: string, revision?: string) {
+  if (demo) {
+    localStorage.setItem('shipguard:sample:incident:' + location.search, block);
+    return;
+  }
+  await (await bridge!).invoke('saveIncident', { block, revision });
 }

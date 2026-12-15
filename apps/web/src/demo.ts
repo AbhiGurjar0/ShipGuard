@@ -21,6 +21,8 @@ export function update(value: RepoConfig) {
 }
 
 export async function sample(): Promise<AnalysisResult> {
+  const scenario = new URLSearchParams(location.search).get("release");
+  if (scenario) return (await import("./releaseDemo")).releaseDemo(scenario, localStorage.getItem('shipguard:sample:incident:' + location.search) ?? undefined);
   await new Promise((resolve) => setTimeout(resolve, 350));
   const site = 'https://one-atlas-arns.atlassian.net';
   const incidents = [
