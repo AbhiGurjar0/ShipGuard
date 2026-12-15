@@ -1,0 +1,19 @@
+.regression { margin: 0 0 20px; padding: var(--pad); display: grid; gap: 12px; overflow-wrap: anywhere; grid-template-columns: minmax(0,1fr); }
+.regression summary { padding: 10px 0; font-weight: 600; color: var(--green); }
+.regression summary::before { content: '+'; }
+.regression details[open] > summary::before { content: '−'; }
+.regression fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(225px,100%),1fr)); gap: 12px; min-width: 0; padding: 14px 0; border: 0; }
+.regression label { display: grid; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; }
+.regression input, .regression select { width: 100%; min-width: 0; padding: 9px; background: var(--paper); border: 1px solid var(--line); border-radius: 7px; }
+.regression small { color: var(--muted); }
+.regression button { max-width: 100%; overflow-wrap: anywhere; justify-self: start; }
+.regression .actions { flex-wrap: wrap; }
+.regression p:empty { display: none; }
+.matrix { background: var(--wash); padding: 14px; border-radius: 12px; }
+.matrix h3 { margin: 0; }
+.matrix table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+.matrix code, .matrix time { display: block; font-size: 12px; color: var(--muted); }
+.matrix th, .matrix td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.matrix td[data-outcome="pass"] { color: var(--green); font-weight: 650; }
+.matrix td[data-outcome="matching-failure"], .matrix td[data-outcome="failure"] { color: #ad3e0a; font-weight: 650; }
+.resultLine { display: flex; gap: 6px; justify-content: space-between; flex-wrap: wrap; padding: 8px 0; }

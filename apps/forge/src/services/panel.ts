@@ -1,3 +1,4 @@
+import { loadExperiment } from './experiments';
 import { createHash } from 'node:crypto';
 import { kvs } from '@forge/kvs';
 import { checksFor, recordAnswer, visibleHistory } from './checks';
@@ -23,5 +24,6 @@ export async function panelReport(issueKey: string, accountId: string, input?: P
     history = recordAnswer(history, checks, input);
     await kvs.set(key, history);
   }
-  return { ...report, checks, history: visibleHistory(history, checks) };
+  const regression = await loadExperiment(report, accountId).catch(() => undefined);
+  return { ...report, regression, checks, history: visibleHistory(history, checks) };
 }

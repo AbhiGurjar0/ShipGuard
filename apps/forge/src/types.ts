@@ -132,6 +132,7 @@ export interface InvestigationCheck {
   advice: Record<Exclude<CheckAnswer, 'undo'>, string>;
 }
 export interface PanelReport extends AnalysisResult {
+  regression?: import('./services/regression').ExperimentContext;
   checks: InvestigationCheck[];
   history: CheckEvent[];
   historyUnavailable?: boolean;

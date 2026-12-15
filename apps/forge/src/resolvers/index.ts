@@ -1,3 +1,4 @@
+import { experimentAction } from '../services/experiments';
 import { checkRepository } from '../services/gitContext';
 import { panelReport } from '../services/panel';
 import Resolver from '@forge/resolver';
@@ -17,6 +18,12 @@ for (const operation of ['analyzeIssue', 'getChecks', 'recordCheck']) {
     String(req.context?.extension?.issue?.key || ''),
     String(req.context.accountId || ''),
     operation === 'recordCheck' ? req.payload ?? {} : undefined,
+  ));
+}
+
+for (const operation of ['saveExperiment', 'importGithub']) {
+  resolver.define(operation, req => experimentAction(
+    String(req.context?.extension?.issue?.key || ''), String(req.context.accountId || ''), operation, req.payload,
   ));
 }
 

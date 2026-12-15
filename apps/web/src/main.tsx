@@ -1,3 +1,4 @@
+import { Regression } from './Regression';
 import { IncidentEditor } from './IncidentEditor';
 import { followUp, decisionDelta } from '../../forge/src/services/checks';
 import { ReleaseDecision } from './ReleaseDecision';
@@ -358,6 +359,7 @@ function App() {
           <button className="plain" disabled={posting || busy} onClick={() => {
             localStorage.removeItem('shipguard:sample:incident:' + location.search);
             localStorage.removeItem('shipguard:sample:checks:SHOP-142');
+            if (report?.regression) localStorage.removeItem('shipguard:sample:test:' + report.regression.version);
             location.reload();
           }}>Reset release demo</button>
         </nav>
@@ -427,6 +429,9 @@ function App() {
                 minute: '2-digit',
               })}
             </div>
+            {report.regression ? <Regression key={report.regression.version}
+              context={report.regression} report={report} disabled={busy || posting} onBusy={setPosting} />
+              : <p role="alert">Test history unavailable. Re-run to retry.</p>}
             <Plan report={report} disabled={busy || posting} save={saveCheck} />
             <div className="layout">
               <Evidence

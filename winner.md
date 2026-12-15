@@ -6,9 +6,51 @@
 | --- | --- | --- |
 | **1 · Release evidence** | **Implemented locally.** Read the failure time and a linked Jira release record, match the build, classify the changes and adjust the report. | A complete record can set a lead aside. A partial list, conflict or access failure keeps the uncertainty visible. |
 | **2 · Interactive Jira investigation** | **Implemented locally.** Timeline, reviewed incident edits, private saved checks, answer history and targeted reporter questions. | Reopen a bug and see which personal checks need repeating. Teammates see the Jira facts according to their permissions. |
-| 3 · Regression verification | Add the test brief, example service, control case, three-build comparison and GitHub release and check imports. | Show the same test passing, failing and passing again, linked to exact versions. |
+| **3 · Regression verification** | **Implemented locally.** Editable test brief, working checkout example, manual results and read-only GitHub check, deployment and comparison imports. | Reproduce the failure across builds while the control passes. Live GitHub and Jira still require a configured installation. |
 | 4 · Agent handoff and access controls | Extend Rovo and MCP with test briefs, harden repository permissions, protect credentials, distinguish provider failures and make posting safe to retry. | An authorized editor receives the relevant test. Restricted evidence stays private. An approved comment posts once. |
 | 5 · Release and evaluation | Exercise both incidents on a clean site, measure developer outcomes and complete the installation, video and submission checks. | An independent tester can repeat the workflow from the submitted instructions. |
+
+### Try Step 3 now
+
+Run `npm --prefix apps/web run dev` from the repository root. Choose **Release demo → Complete list → Regression test → Run checkout example**. No external account is required. Expand **Inspect results** to see the response from each case. Choose **Later build** to try 182. Choose **Conflict** to see ShipGuard wait for the build discrepancy to be resolved.
+
+The [checkout example](examples/checkout/checkout.ts) runs in isolation with synthetic data. Each call starts with a new account session and one book. Older saved carts store the item under `sku`. Fresh carts use `productId`. The faulty conversion reads only the newer field. All four versions run the very same check for the correct status and item.
+
+| Local synthetic check | 180 · original | 181 · conversion change | 182 · login change | 183 · corrected |
+| --- | --- | --- | --- | --- |
+| Restore a saved cart | 200 · book | 500 · CART_ITEM_MISSING | 500 · CART_ITEM_MISSING | 200 · book |
+| Open a fresh cart | 200 · book | 200 · book | 200 · book | 200 · book |
+
+These are actual local results from the example. They say nothing about production traffic. Run `npm --prefix apps/forge test -- tests/regression.test.ts tests/experiments.test.ts` to repeat the automated checks. The UI shows three versions at a time. **Reset release demo** restores the original brief for the current scenario.
+
+### Bring your own bug
+
+1. Open **Prepare or edit test brief**. The panel can prefill fields from lines labeled `Action:`, `Condition:`, `Expected:` and `Actual:` in the Jira description. Review them. State what to keep constant and one alternative condition. For example, export the same invoice with an accented surname and a plain surname.
+2. Specify the test ID, test revision, test environment, exact failure signature and three different build IDs. The test environment can be an isolated test system even when the reported incident was in production. Save the private brief.
+3. Under **Record test result**, select the build, scenario or control, outcome and a clean HTTPS link. Use **Matching failure** only for the stated symptom. These entries remain labeled as developer reports. ShipGuard does not open or verify their links automatically.
+4. Results are separate for each evidence source. All six cells are required for a successful comparison. A failed control weakens the hypothesis. Conflicting runs are inconsistent. A different signature cannot confirm the expected failure.
+5. Changing and saving any part of the brief resets its manual results. Forge stores the private brief and up to 60 observations for 90 days after saving, scoped to the user, issue revision, release evidence and repository. A changed issue or release revision starts a fresh comparison. Local demo data stays in the browser. Use synthetic values in the demo and keep secrets out of all fields and links.
+
+### Connect GitHub for Step 3
+
+The new importer reads **public GitHub evidence only**. It does not send the installation's stored Git token. It does not create check runs or deploy code. The GitHub paths were exercised with simulated API responses.
+
+1. On a development installation, select GitHub in **Repository settings**. Enter the repository owner and name. Use the three full, lowercase, 40-character commit IDs for last good, affected and proposed fix. Confirm independently which commit corresponds to each build. These mappings are supplied by the developer.
+2. Your trusted CI app must publish two [GitHub check runs](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference) on each commit. For test ID `restore`, the names must be exactly `ShipGuard / restore / scenario` and `ShipGuard / restore / control`. Use the same test code and environment for both cases across the three commits. Ordinary pipeline status alone cannot verify the result.
+3. Set the Forge environment variable `SHIPGUARD_CHECK_APP_ID` to that producer's numeric GitHub App ID in the environment you deploy. Choose a producer whose check output you control. A missing value leaves checks unverified. Repository comparisons and deployment reads still work.
+4. The app must put a single JSON object in each check run's `output.summary`. An example for the matching failure follows. Set the GitHub conclusion to `failure` for this result.
+
+```json
+{"testId":"restore","case":"scenario","revision":"v1","environment":"test","assertion":"behavior","outcome":"failure","signature":"CART_ITEM_MISSING"}
+```
+
+For a passing check, use `"outcome":"pass"`, omit the signature and set the GitHub conclusion to `success`. For the control use `"case":"control"`. The test ID, environment, revision and expected failure signature must match the saved brief. Setup failures, cancelled jobs and missing assertion data cannot confirm a regression.
+
+5. Select **Import GitHub evidence**. After this opt-in, refreshing the unchanged report in the open panel also refreshes checks. Editing the plan clears imported results. Follow **Inspect results** to review individual check runs.
+6. Expand **Changes since last good build** for the [pinned Git comparison](https://docs.github.com/en/rest/commits/commits#compare-two-commits). The importer checks up to three pages of 100 commits and two pages of 100 check runs per version. It withholds a check verdict for incomplete job pages. Comparison completeness describes Git history only.
+7. The [deployment lookup](https://docs.github.com/en/rest/deployments/deployments#list-deployments) requires service and environment from the incident and the affected SHA from the brief. For service `checkout` in production, use deployment task `deploy:checkout` and environment `production`. The importer reads [status events](https://docs.github.com/en/rest/deployments/statuses#list-deployment-statuses) for up to three matching deployments. A request without a success event cannot show successful completion. Missing records, partial rollouts and a successful deployment alone cannot establish which build served the customer.
+
+The importer has a shared eight-second time budget. Rate limits or outages can leave gaps. Keep using Jira release records and private observations when that happens. No evidence source automatically approves a release.
 
 ### Try Step 2 now
 
@@ -34,7 +76,7 @@ Run `npm --prefix apps/web run dev` from the repository root with dependencies i
 
 For a development Jira installation, use the two blocks in [section 5](#5-how-shipguard-should-decide) and the first four actions in [section 13](#13-the-judge-walkthrough). Save the descriptions in Jira and press **Re-run analysis**. To connect a candidate to a Git result, append a third field with the actual full SHA, for example `candidate=cart-restore|Restore cart at checkout|FULL_SHA`. Replace `FULL_SHA` with the real 40- or 64-character hex value. Only matching commits in the current Git search are affected. A missing SHA leaves Git results unchanged.
 
-The [decision logic](apps/forge/src/services/investigation.ts), [record parser](apps/forge/src/services/releaseRecord.ts), [panel result](apps/web/src/ReleaseDecision.tsx) and [tests](apps/forge/tests/investigation.test.ts) are implemented. Run `npm --prefix apps/forge test` to check them. The original design below describes the full target. Its first-hour example is now a learning exercise. Keep the existing tests when following along. Automatic deployment verification and live installation testing remain future work.
+The [decision logic](apps/forge/src/services/investigation.ts), [record parser](apps/forge/src/services/releaseRecord.ts), [panel result](apps/web/src/ReleaseDecision.tsx) and [tests](apps/forge/tests/investigation.test.ts) are implemented. Run `npm --prefix apps/forge test` to check them. The original design below describes the full target. Its first-hour example is now a learning exercise. Keep the existing tests when following along. Step 3 adds deployment event lookup. Live installation testing remains outstanding.
 
 ## Product goal
 
