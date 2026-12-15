@@ -354,10 +354,10 @@ function App() {
                 minute: '2-digit',
               })}
             </div>
+            <Plan report={report} disabled={busy || posting} save={saveCheck} />
             {report.regression ? <Regression key={report.regression.version}
               context={report.regression} report={report} disabled={busy || posting} onBusy={setPosting} />
               : <p role="alert">Test history unavailable. Re-run to retry.</p>}
-            <Plan report={report} disabled={busy || posting} save={saveCheck} />
             <div className="layout">
               <Evidence
                 key={report.analyzedAt}

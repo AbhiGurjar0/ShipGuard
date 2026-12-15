@@ -23,6 +23,9 @@ it('connects VS Code to this app and exposes only the GET investigation', () => 
   expect(config.servers.shipguard.url).toBe('https://mcp.atlassian.com/forge/' + manifest.app.id.split('/').pop());
   const modules = manifest.modules;
   expect(modules['rovo:mcp'][0].tools).toEqual(['shipguard-investigate']);
+  for (const action of modules.action) {
+    expect(action.description.length, action.key).toBeLessThanOrEqual(255);
+  }
   expect(modules.action).toContainEqual(expect.objectContaining({
     key: 'shipguard-investigate', function: 'mcp-investigate', actionVerb: 'GET',
   }));
