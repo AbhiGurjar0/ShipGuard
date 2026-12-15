@@ -7,8 +7,18 @@
 | **1 · Release evidence** | **Implemented locally.** Read the failure time and a linked Jira release record, match the build, classify the changes and adjust the report. | A complete record can set a lead aside. A partial list, conflict or access failure keeps the uncertainty visible. |
 | **2 · Interactive Jira investigation** | **Implemented locally.** Timeline, reviewed incident edits, private saved checks, answer history and targeted reporter questions. | Reopen a bug and see which personal checks need repeating. Teammates see the Jira facts according to their permissions. |
 | **3 · Regression verification** | **Implemented locally.** Editable test brief, working checkout example, manual results and read-only GitHub check, deployment and comparison imports. | Reproduce the failure across builds while the control passes. Live GitHub and Jira still require a configured installation. |
-| 4 · Agent handoff and access controls | Extend Rovo and MCP with test briefs, harden repository permissions, protect credentials, distinguish provider failures and make posting safe to retry. | An authorized editor receives the relevant test. Restricted evidence stays private. An approved comment posts once. |
+| **4 · Agent handoff and access controls** | **Implemented locally.** Rovo and MCP test briefs, project admin settings, public Git, runbook search status and reviewed comments with retry protection. | An authorized editor receives the relevant test. Restricted evidence stays private. An approved comment posts once. |
 | 5 · Release and evaluation | Exercise both incidents on a clean site, measure developer outcomes and complete the installation, video and submission checks. | An independent tester can repeat the workflow from the submitted instructions. |
+
+### Try Step 4 now
+
+1. Run `npm --prefix apps/web run dev` and open the local URL. Choose **Release demo → Complete list → Regression test → Run checkout example**. Expand **Review handoff**. The draft names the test source and outcome. It leaves out private notes, runbook text and evidence links.
+2. Edit the wording, choose **Review final text**, then **Cancel**. Repeat and choose **Simulate post**. The local demo sends nothing. The same review flow is available for a missing detail under **Ticket details**.
+3. On an updated Forge installation, a project administrator can open **Settings**, test a public GitHub or Bitbucket repository and save it for this project. Re-enter each project's mapping after upgrading. ShipGuard ignores the previous global settings. On the first authorized settings request it copies any old token into a retired Forge secret, checks the copy and removes the old record. Revoke obsolete credentials at the Git provider.
+4. For the editor demo, follow [MCP.md](MCP.md). Put the example fields there in the **Jira description** so authorized teammates can use them. Rovo and MCP read shared issue fields. Your saved test brief and check answers stay personal. A proposed brief is a suggestion and does not prove any tests ran.
+5. In Jira, **Post to** names the issue receiving the comment under your account. If the response is lost, use **Retry same approval**. ShipGuard checks its saved result or the latest 50 comments for the original marker and author. If it still cannot confirm, inspect Jira before starting a new draft. A different request ID can create a separate comment.
+
+**Verification boundary.** Local tests simulate Jira, Confluence, Git and Forge storage. The updated app still needs a live two-account check, an authenticated agent call and a disposable Jira comment test in Step 5. The demo cannot verify site permissions. Redaction covers common credential formats. Keep sensitive data out of shared fields.
 
 ### Try Step 3 now
 
@@ -513,7 +523,7 @@ A judge should be able to install ShipGuard without gaining access to another pe
 
 ### Protect interactive requests
 
-| Current behavior in the code | Change to make | Acceptance check |
+| Before the five-step build | Design and references | Acceptance check |
 | --- | --- | --- |
 | Panel resolvers can prefer an issue key supplied by the browser. | Bind panel reads and writes to [trusted Forge resolver context](https://developer.atlassian.com/platform/forge/app-context-security/). Validate any separate linked key and read it as the caller. | Changing the submitted key cannot redirect a comment to a different issue. |
 | `investigateForUser` forces a fresh analysis using app-level reads for much of the report. The draft action can read a shared report. | Move interactive Jira, history, runbook, release and draft reads to caller-scoped requests. If that identity is unavailable, stop or return a limited result. See [Forge authorization](https://developer.atlassian.com/platform/forge/runtime-reference/authorize-api/). | User A sees a restricted runbook. User B cannot see its name, excerpt, link or influence on the decision, even after A loads the issue. |

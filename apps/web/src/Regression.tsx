@@ -1,3 +1,4 @@
+import { CommentReview } from './CommentReview';
 import { useEffect, useState } from 'react';
 import { FlaskConical } from 'lucide-react';
 import type { PanelReport } from '../../forge/src/types';
@@ -82,6 +83,11 @@ export function Regression({ report, context, disabled, onBusy }: {
   const [working, setWorking] = useState(false);
   const dirty = (Object.keys(fields) as (keyof TestPlan)[]).some(k => plan[k] !== saved.experiment.plan[k]);
   const blocked = blockedReason(report);
+  const handoff = [
+    example && 'Synthetic checkout example — ' + verdict(example),
+    github && 'Public GitHub checks — ' + verdict(github.results),
+    saved.experiment.manual.length > 0 && 'Developer observations (unverified) — ' + verdict(saved.experiment.manual),
+  ].filter(Boolean).join('\n');
   useEffect(() => {
     setGithub(undefined);
     setExample(undefined);
@@ -165,6 +171,8 @@ export function Regression({ report, context, disabled, onBusy }: {
         {example && <Matrix rows={example} plan={plan} title="Local checkout example · synthetic data" />}
         {github && <GithubResults data={github} plan={plan} />}
         {!!saved.experiment.manual.length && <Matrix title="Reported by developer · unverified links" rows={saved.experiment.manual} plan={plan} />}
+        {handoff && <CommentReview label="handoff" issueKey={report.issueKey} suggestion={handoff}
+          revision={saved.version} disabled={disabled || working} onBusy={onBusy} />}
         <details>
           <summary>Record test result</summary>
           <form onSubmit={e => {e.preventDefault(); void perform('manual', e.currentTarget);}}>

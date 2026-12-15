@@ -40,11 +40,11 @@ export interface ExperimentContext {
 export const shaPattern = /^[a-f0-9]{40}$/;
 
 export function buildTestBrief(report: AnalysisResult): TestPlan {
-  const text = report.triage.redactedText;
+  const text = report.triage.redactedText ?? '';
   const field = (label: string) => (text.match(new RegExp('^(?:' + label + ')[ \\t]*:[ \\t]*(.+)$', 'im'))?.[1] ?? '').trim().slice(0, 200);
   return {
     action: field('Steps to reproduce|Repro steps|Action'),
-    condition: field('Condition'), alternative: '', fixed: '',
+    condition: field('Condition'), alternative: field('Control|Alternative'), fixed: field('Keep constant'),
     expected: field('Expected|Expected result'),
     observed: field('Actual|Actual result') || text.match(/\bHTTP [45]\d\d\b/i)?.[0] || '',
     testId: '', environment: '', revision: '', signature: '',

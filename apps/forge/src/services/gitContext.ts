@@ -1,3 +1,4 @@
+import { redactSecrets } from './triageChecks';
 import { CommitSignal, RepoConfig, GitStatus, GitCheck } from '../types';
 
 export interface RawCommitInput {
@@ -27,6 +28,8 @@ export function scoreCommit(
   riskyFolders: string[],
   keywords: string[],
 ): CommitSignal {
+  commit = { ...commit, message: redactSecrets(commit.message).redacted,
+    author: redactSecrets(commit.author).redacted, files: commit.files.map(f => redactSecrets(f).redacted) };
   const issueTime = Date.parse(issueCreatedAtIso) || Date.now();
   const commitTime = Date.parse(commit.committedAt) || issueTime;
   const hoursBeforeIssue = Math.max(0, Math.round(((issueTime - commitTime) / 3600000) * 10) / 10);
@@ -128,9 +131,6 @@ export async function checkRepository(
       Accept: 'application/json',
       'User-Agent': 'ShipGuard-Forge/0.1',
     };
-    if (config.token) {
-      headers.Authorization = `Bearer ${config.token}`;
-    }
 
     const rawCommits: RawCommitInput[] = [];
 

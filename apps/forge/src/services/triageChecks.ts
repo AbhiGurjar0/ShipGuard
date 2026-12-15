@@ -1,6 +1,8 @@
 import { TriageChecklist } from '../types';
 
 const SECRET_PATTERNS: RegExp[] = [
+  /\bgithub_pat_[\w]{20,}\b/g,
+  /\b(?:password|api[_-]?key|access[_-]?token|token|secret)["']?\s*[:=]\s*(?:"[^"\n]+"|'[^'\n]+'|[^\s,;]+)/gi,
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
@@ -49,7 +51,7 @@ export function extractKeywords(text: string, maxKeywords = 6): string[] {
     'fails', 'error', 'issue', 'bug', 'broken', 'cannot', 'cant', 'does',
     'not', 'into', 'onto', 'upon', 'have', 'has', 'been', 'being',
   ]);
-  const tokens = text
+  const tokens = redactSecrets(text).redacted.replace(/\[REDACTED(?:_SECRET)?\]/g, " ")
     .toLowerCase()
     .replace(/[^a-z0-9_\-/\s]/g, ' ')
     .split(/\s+/)

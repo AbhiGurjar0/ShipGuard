@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { kvs } from '@forge/kvs';
-import { getRepoConfig, investigateForUser } from './orchestrator';
+import { getRepoConfig } from './access';
+import { investigateForUser } from './orchestrator';
 import { blockedReason, buildTestBrief, updateExperiment, type Experiment, type Result } from './regression';
 import { importGithub } from './testEvidence';
 import type { AnalysisResult } from '../types';
@@ -24,13 +25,13 @@ export async function experimentAction(issueKey: string, account: string, operat
   version?: unknown; plan?: unknown; manual?: Partial<Result>;
 }) {
   if (!account || !issueKey) throw new Error('Missing caller context.');
-  const report = await investigateForUser(issueKey, true);
+  const report = await investigateForUser(issueKey);
   const { version, key } = scope(report, account);
   if (blockedReason(report) || input.version !== version) throw new Error('Recheck the incident.');
   const current = await loadExperiment(report, account);
   const experiment = updateExperiment(current.experiment, input.plan, input.manual);
   if (operation === 'importGithub') {
-    const config = await getRepoConfig();
+    const config = await getRepoConfig(report.projectId);
     if (report.gitCheck?.provider !== 'github' || report.gitCheck.repository !== config.owner + '/' + config.repo)
       throw new Error('Repository changed.');
     const incident = report.investigation?.incident;

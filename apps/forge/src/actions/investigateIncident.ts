@@ -1,3 +1,5 @@
+import { buildTestBrief, blockedReason } from '../services/regression';
+import { followUp } from '../services/checks';
 import type { AnalysisResult } from '../types';
 import { investigateForUser } from '../services/orchestrator';
 
@@ -6,17 +8,42 @@ interface ActionPayload {
 }
 
 export async function handler(payload: ActionPayload) {
-  const issueKey = String(payload?.issueKey || '').trim();
-  if (!issueKey) {
+  const issueKey = typeof payload?.issueKey === 'string' ? payload.issueKey.trim().toUpperCase() : '';
+  if (!/^[A-Z][A-Z0-9_]*-[1-9]\d*$/.test(issueKey)) {
     return { error: 'issueKey is required' };
   }
-  const analysis = await investigateForUser(issueKey, false);
+  const analysis = await investigateForUser(issueKey).catch(() => null);
+  if (!analysis) return { error: 'Investigation unavailable. Check the issue key and Jira access.' };
   return formatInvestigation(analysis);
 }
 
 export function formatInvestigation(analysis: AnalysisResult) {
+  const decision = analysis.investigation;
+  const plan = buildTestBrief(analysis);
+  const blocked = blockedReason(analysis);
   return {
     issueKey: analysis.issueKey,
+    issueUrl: analysis.issueUrl,
+    active: decision?.active ?? [],
+    setAside: decision?.setAside ?? [],
+    question: decision?.question ?? followUp(analysis) ?? null,
+    runbookStatus: analysis.runbookStatus,
+    provenance: {
+      issue: { key: analysis.issueKey, url: analysis.issueUrl, revision: analysis.issueRevision },
+      release: decision?.source ?? null,
+      analyzedAt: analysis.analyzedAt,
+      git: 'Public repository data only',
+    },
+    testBrief: {
+      source: analysis.issueKey,
+      status: blocked ? 'blocked' : 'proposed',
+      action: plan.action || null, condition: plan.condition || null,
+      expected: plan.expected || null, observed: plan.observed || null,
+      control: plan.alternative || 'Change only the suspected condition and repeat the same action.',
+      keepConstant: plan.fixed || 'Keep the environment and all other inputs identical.',
+      affectedBuild: decision?.incident?.affectedBuild ?? null,
+      instruction: blocked || 'Confirm missing inputs. Run the scenario and control on baseline, affected and candidate builds. Compare the exact failure signature and report any failing control.',
+    },
     verdict: analysis.verdict,
     investigation: analysis.investigation,
     confidenceScore: analysis.confidenceScore,

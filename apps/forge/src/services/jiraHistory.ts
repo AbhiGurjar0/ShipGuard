@@ -10,7 +10,7 @@ export async function findSimilarPastIncidents(
   currentIssueKey: string,
   projectKey: string,
   keywords: string[],
-  client = api.asApp(),
+  client = api.asUser(),
 ): Promise<PastIncident[] | null> {
   if (keywords.length === 0) return [];
 
@@ -41,15 +41,15 @@ export async function findSimilarPastIncidents(
     if (!Array.isArray(payload.issues)) return null;
     const lowerKeywords = keywords.map((k) => k.toLowerCase());
     return payload.issues.map((issue) => {
-      const summary = issue.fields?.summary || '';
+      const summary = redactSecrets(issue.fields?.summary || '').redacted;
       const lowerSum = summary.toLowerCase();
       const hits = lowerKeywords.filter((k) => lowerSum.includes(k)).length;
       const overlapScore = Math.min(100, Math.round((hits / Math.max(1, lowerKeywords.length)) * 100));
       return {
         key: issue.key,
         summary,
-        status: issue.fields?.status?.name || 'Done',
-        resolutionSummary: issue.fields?.resolution?.name || 'Unspecified',
+        status: redactSecrets(issue.fields?.status?.name || 'Done').redacted,
+        resolutionSummary: redactSecrets(issue.fields?.resolution?.name || 'Unspecified').redacted,
         url: `/browse/${issue.key}`,
         overlapScore,
       };
@@ -67,12 +67,10 @@ export function resolutionExcerpt(description?: JiraNode | string | null): strin
   const label = /^(?:resolution(?: notes)?|fix(?: applied)?|how it was resolved|solution)\s*(?::\s*|$)/i;
   const start = lines.findIndex(line => label.test(line));
   if (start < 0) return '';
-  const notes = [lines[start].replace(label, '')];
-  for (const line of lines.slice(start + 1)) {
-    if ((!line && notes.some(Boolean)) || /^[\w ]{1,40}:/.test(line)) break;
-    notes.push(line);
-  }
-  return redactSecrets(notes.join(' ').trim()).redacted.slice(0, 400);
+  const inline = lines[start].replace(label, '');
+  const next = lines.slice(start + 1).find(Boolean) ?? '';
+  const note = inline || (/^[\w ]{1,40}:/.test(next) ? '' : next);
+  return redactSecrets(note).redacted.slice(0, 400);
 }
 
 export async function withResolutionNotes(incidents: PastIncident[]): Promise<PastIncident[]> {

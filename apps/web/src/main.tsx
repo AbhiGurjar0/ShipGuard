@@ -1,3 +1,4 @@
+import { CommentReview } from './CommentReview';
 import { Regression } from './Regression';
 import { IncidentEditor } from './IncidentEditor';
 import { followUp, decisionDelta } from '../../forge/src/services/checks';
@@ -8,21 +9,18 @@ import { createRoot } from 'react-dom/client';
 import {
   AlertTriangle,
   ArrowUpRight,
-  Check,
   CircleCheck,
   CircleDashed,
   Clock3,
   ClipboardCheck,
-  MessageSquare,
   RefreshCw,
-  Send,
   Settings2,
   ShieldAlert,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import type { AnalysisResult, RepoConfig, PanelReport, InvestigationCheck, CheckAnswer } from '../../forge/src/types';
-import { getChecks, recordCheck, saveIncident, config, demo, post, timed } from './client';
+import { getChecks, recordCheck, saveIncident, config, demo, timed } from './client';
 import { Settings } from './Settings';
 import { Plan } from './Plan';
 import { Evidence } from './Evidence';
@@ -126,7 +124,7 @@ function Diagnostics({
   onBusy,
   refreshing,
 }: {
-  report: AnalysisResult;
+  report: PanelReport;
   refreshing: boolean;
   onBusy: (value: boolean) => void;
 }) {
@@ -137,37 +135,7 @@ function Diagnostics({
     ['Environment', t.hasEnvironment],
     ['Error code', t.hasErrorCode],
   ] as const;
-  const [editing, setEditing] = useState(false);
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
-  const suggested = followUp(report);
-  const [text, setText] = useState(suggested ?? '');
-  const facts = JSON.stringify([report.issueRevision, report.investigation?.source?.revision, suggested]);
-  const [reviewed, setReviewed] = useState(facts);
-  const stale = reviewed !== facts;
-  useEffect(() => {
-    if (!editing) { setText(suggested ?? ''); setReviewed(facts); setState('idle'); }
-  }, [facts, editing]);
-  const sending = state === 'sending';
-  async function submit() {
-    onBusy(true);
-    setState('sending');
-    try {
-      const result = await timed(
-        post(
-          report.issueKey,
-          text
-            .split('\n')
-            .map((q) => q.trim())
-            .filter(Boolean),
-        ),
-      );
-      setState(result.posted ? 'sent' : 'error');
-    } catch {
-      setState('error');
-    } finally {
-      onBusy(false);
-    }
-  }
+  const suggested = report.reporterQuestion ?? followUp(report);
   return (
     <section id="ticket-details" tabIndex={-1} className="card diagnostics">
       <h2>
@@ -181,52 +149,9 @@ function Diagnostics({
           {!present && <small className="missing">Missing</small>}
         </div>
       ))}
-      {state === 'sent' ? (
-        <p className="success" role="status">
-          <Check />
-          {demo ? 'Demo complete. No comment sent.' : 'Questions posted to ' + report.issueKey}
-        </p>
-      ) : (
-        (suggested || editing) &&
-        (editing ? (
-          <div className="editor">
-            <label>
-              Review question for {report.issueKey}
-              <textarea
-                value={text}
-                rows={7}
-                maxLength={3000}
-                disabled={sending}
-                onChange={(e) => setText(e.target.value)}
-              />
-            </label>
-            <small>Each line becomes a bullet in one Jira comment under your name.</small>
-            {state === 'error' && (
-              <p role="alert">Posting unconfirmed. Check the ticket before trying again.</p>
-            )}
-            {stale && <p role="alert">Evidence changed. Suggested question: {suggested || 'No further details needed.'}
-              <button disabled={sending || refreshing} onClick={() => setReviewed(facts)}>Keep my edited draft</button></p>}
-            <div className="actions">
-              <button disabled={sending} onClick={() => setEditing(false)}>
-                Cancel
-              </button>
-              <button
-                className="primary"
-                disabled={sending || refreshing || stale || !text.trim()}
-                onClick={submit}
-              >
-                <Send />
-                {sending ? 'Posting…' : demo ? 'Simulate post' : 'Post to Jira'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button onClick={() => setEditing(true)}>
-            <MessageSquare />
-            Review question
-          </button>
-        ))
-      )}
+      {suggested && <CommentReview issueKey={report.issueKey} label="question" suggestion={suggested}
+        revision={JSON.stringify([report.issueRevision, report.investigation?.source?.revision])}
+        disabled={refreshing} onBusy={onBusy} />}
     </section>
   );
 }
@@ -288,7 +213,7 @@ function App() {
   async function loadSettings() {
     setConfigError(false);
     try {
-      setSettings(await timed(config()));
+      setSettings(await timed(config()) ?? undefined);
     } catch {
       setConfigError(true);
     }
@@ -320,15 +245,15 @@ function App() {
         {demo && <a className="demo" href="?release=complete">Release demo</a>}
         {!showSettings && (
           <div className="actions">
-            <button
-              disabled={!settings || posting || (busy && !!report)}
+            {settings && <button
+              disabled={posting || (busy && !!report)}
               aria-label="Repository settings"
               title="Repository settings"
               onClick={configure}
             >
               <Settings2 />
               <span>Settings</span>
-            </button>
+            </button>}
             <button
               className="primary"
               disabled={busy || posting}

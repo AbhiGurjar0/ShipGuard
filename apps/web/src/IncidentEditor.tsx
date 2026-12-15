@@ -15,7 +15,7 @@ const names = {
 function initial(report: PanelReport) {
   const empty = { service: '', environment: '', firstObserved: '', affectedBuild: '', releaseIssue: '' };
   try {
-    const incident = parseIncident(report.triage.redactedText);
+    const incident = report.editorIncident ?? parseIncident(report.triage.redactedText);
     return incident ? { ...incident, releaseIssue: incident.releaseIssue ?? '' } : empty;
   } catch { return empty; }
 }

@@ -45,7 +45,7 @@ it('stops on denied access without consulting a shared report', async () => {
 it('reads as the caller, returns evidence and never sends the stored Git credential', async () => {
   mocks.jira.mockResolvedValueOnce(Response.json({
     key: 'CLSD-6', self: 'https://api.atlassian.com/ex/jira/site/rest/api/3/issue/6',
-    fields: { summary: 'Checkout fails', description: 'private raw text', created: '2026-12-10T05:00:00Z' },
+    fields: { project: { id: '123', key: 'CLSD' }, summary: 'Checkout fails', description: 'private raw text', created: '2026-12-10T05:00:00Z' },
   })).mockResolvedValueOnce(Response.json({ baseUrl: 'https://example.atlassian.net' }))
     .mockResolvedValueOnce(Response.json({ issues: [{ key: 'CLSD-7', fields: { summary: 'Checkout' } }] }))
     .mockResolvedValueOnce(Response.json({ issues: [] }));
@@ -57,7 +57,7 @@ it('reads as the caller, returns evidence and never sends the stored Git credent
     issueKey: 'CLSD-6', matchedIncidents: [{ url: 'https://example.atlassian.net/browse/CLSD-7' }],
     runbooks: [{ title: 'Checkout runbook' }],
   });
-  expect(mocks.get.mock.calls).toEqual([['shipguard:repo-config']]);
+  expect(mocks.get.mock.calls).toEqual([['shipguard:repo-config:v2:123']]);
   expect(mocks.set).not.toHaveBeenCalled();
   expect(mocks.git.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
   expect(JSON.stringify(report)).not.toMatch(/fixture-credential|private raw text/);
@@ -96,4 +96,25 @@ build=40|2026-12-16T09:00:00Z|2026-12-16T10:00:00Z|csv`;
   expect(restricted).toMatchObject({ investigation: { status: 'unknown', active: [], setAside: [] } });
   expect(JSON.stringify(restricted)).not.toMatch(/CSV encoding|Download menu|SHOP-77/);
   expect(mocks.set).not.toHaveBeenCalled();
+});
+
+it('builds a caller-scoped test brief and drops runbook influence after permission loss', async () => {
+  const issue = { key: 'SHOP-1', self: 'https://example.atlassian.net/rest/api/3/issue/1', fields: {
+    summary: 'Checkout password=syntheticSecret',
+    description: 'Action: Submit checkout\nCondition: Saved cart\nControl: New cart\nExpected: Order placed\nActual: HTTP 500\nraw debug log',
+  } };
+  for (let i = 0; i < 2; i++) mocks.jira.mockResolvedValueOnce(Response.json(issue))
+    .mockResolvedValueOnce(Response.json({ issues: [] }));
+  mocks.confluence.mockResolvedValueOnce(Response.json({ results: [{ id: '1', title: 'Checkout restricted runbook' }] }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  const first = await handler({ issueKey: 'SHOP-1' });
+  expect(first).toMatchObject({
+    provenance: { issue: { url: 'https://example.atlassian.net/browse/SHOP-1' } },
+    testBrief: { action: 'Submit checkout', control: 'New cart', observed: 'HTTP 500', status: 'proposed' },
+    runbookStatus: 'searched', evidencePoints: { runbooks: 20 },
+  });
+  const second = await handler({ issueKey: 'SHOP-1' });
+  expect(second).toMatchObject({ runbooks: [], runbookStatus: 'unavailable', evidencePoints: { runbooks: 0 } });
+  expect(JSON.stringify(second)).not.toContain('restricted runbook');
+  expect(JSON.stringify([first, second, mocks.jira.mock.calls, mocks.confluence.mock.calls])).not.toMatch(/syntheticsecret|raw debug log/i);
 });

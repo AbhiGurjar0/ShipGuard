@@ -11,18 +11,18 @@ const messages: Record<GitStatus, [string, string]> = {
     'Invalid repository details',
     'Enter the owner and repository separately, without the full URL.',
   ],
-  unauthorized: ['Token rejected', 'Replace the saved token or remove it for a public repository.'],
+  unauthorized: ['Authentication required', 'Ask a project admin to connect a public repository.'],
   forbidden: [
     'Access denied',
-    'Check that the account and token can read commits in this repository.',
+    'Check that the repository allows public access.',
   ],
   'not-found': [
     'Repository not found or private',
-    'Check the owner and repository name. For a private repository, add a token with read access.',
+    'Check the owner and repository name. Only public repositories are supported.',
   ],
   'rate-limited': [
     'Request limit reached',
-    'Wait a few minutes before retrying. A read token may help with limits on public requests.',
+    'Wait a few minutes before retrying.',
   ],
   unavailable: [
     'Connection failed',

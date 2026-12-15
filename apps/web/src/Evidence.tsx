@@ -42,7 +42,13 @@ export function Evidence({
     {
       label: 'Runbooks',
       icon: BookOpen,
-      empty: 'No matching Confluence pages available.',
+      empty: ({
+        'no-keywords': 'Add a symptom or component to the summary.',
+        'not-connected': 'Connect Confluence to search runbooks.',
+        unavailable: 'Runbooks could not be checked. Check access and re-run.',
+        partial: 'Only some records could be checked.',
+        searched: 'No matching pages found. Try the service name.',
+      })[report.runbookStatus ?? 'searched'],
       rows: runbooks.map((r) => ({
         key: '',
         title: r.title,
@@ -103,6 +109,8 @@ export function Evidence({
         ))}
       </div>
       {error && <p role="alert">Couldn’t open the source. Check your access and try again.</p>}
+      {selected === 1 && report.runbookStatus === 'partial' && !!group.rows.length &&
+        <p role="status">Only some records could be checked.</p>}
       {!group.rows.length && (
         <div className="empty">
           <FileText />

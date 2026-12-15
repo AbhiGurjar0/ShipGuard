@@ -9,20 +9,19 @@ export const demo =
   ['localhost', '127.0.0.1'].includes(location.hostname);
 const bridge = demo ? null : import('@forge/bridge');
 export const config = async () =>
-  demo ? (await import('./demo')).settings : (await bridge!).invoke<RepoConfig>('getConfig');
-type Draft = RepoConfig & { clearToken: boolean };
-export const testRepository = async (value: Draft) =>
+  demo ? (await import('./demo')).settings : (await bridge!).invoke<RepoConfig | null>('getConfig');
+export const testRepository = async (value: RepoConfig) =>
   demo
     ? (await import('./demo')).probe(value)
-    : (await bridge!).invoke<Draft, GitCheck>('testRepository', value);
-export const save = async (value: Draft) =>
+    : (await bridge!).invoke<RepoConfig, GitCheck>('testRepository', value);
+export const save = async (value: RepoConfig) =>
   demo
     ? (await import('./demo')).update(value)
-    : (await bridge!).invoke<Draft, RepoConfig>('saveConfig', { ...value });
-export const post = async (issueKey: string, questions: string[]) =>
+    : (await bridge!).invoke<RepoConfig, RepoConfig>('saveConfig', { ...value });
+export const post = async (requestId: string, text: string) =>
   demo
-    ? { posted: true }
-    : (await bridge!).invoke<{ posted: boolean }>('postClarification', { issueKey, questions });
+    ? { posted: true, rejected: false }
+    : (await bridge!).invoke<{ posted: boolean; rejected?: boolean }>('postClarification', { requestId, text });
 export async function openLink(url: string) {
   if (!url.startsWith('https://') && !/^\/(browse|wiki)\//.test(url)) throw new Error();
   if (demo) window.open(url, '_blank', 'noopener,noreferrer');

@@ -1,6 +1,6 @@
 import { Repository } from './Repository';
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, LockKeyhole, Save } from 'lucide-react';
+import { ArrowLeft, Save } from 'lucide-react';
 import type { RepoConfig, GitCheck } from '../../forge/src/types';
 import { demo, save, timed, testRepository } from './client';
 
@@ -13,7 +13,6 @@ export function Settings({
 }) {
   const [busy, setBusy] = useState<'test' | 'save'>();
   const [checked, setChecked] = useState<GitCheck>();
-  const [clearToken, setClearToken] = useState(false);
   const [error, setError] = useState(false);
   const [provider, setProvider] = useState(initial.provider);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -26,11 +25,9 @@ export function Settings({
     setError(false);
     try {
       const draft = {
-        clearToken,
         provider,
         owner: field('owner'),
         repo: field('repo'),
-        token: field('token'),
         riskyFolders: field('folders')
           .split(',')
           .map((path) => path.trim())
@@ -62,7 +59,7 @@ export function Settings({
       <p>
         {demo
           ? 'Preview only. Changes last until you reload. The report uses sample data.'
-          : 'These settings apply to all projects on this ShipGuard installation.'}
+          : 'Project admins can connect a public repository for this Jira project. Private Git access is disabled.'}
       </p>
       <fieldset disabled={!!busy}>
         <label>
@@ -71,7 +68,6 @@ export function Settings({
             value={provider}
             onChange={(e) => {
               setProvider(e.target.value as RepoConfig['provider']);
-              setClearToken(false);
             }}
           >
             <option value="github">GitHub</option>
@@ -100,38 +96,6 @@ export function Settings({
             />
           </label>
         </div>
-        {!demo && (
-          <label>
-            <span>
-              <LockKeyhole /> Read token
-            </span>
-            <input
-              key={provider}
-              disabled={clearToken}
-              name="token"
-              autoComplete="new-password"
-              type="password"
-              placeholder={
-                initial.token && provider === initial.provider && !clearToken
-                  ? 'Leave blank to keep saved token'
-                  : 'Optional for public repositories'
-              }
-            />
-          </label>
-        )}
-        {initial.token && provider === initial.provider && (
-          <label className="removeToken">
-            <input
-              type="checkbox"
-              checked={clearToken}
-              onChange={(e) => setClearToken(e.target.checked)}
-            />
-            Remove saved token on save
-          </label>
-        )}
-        {initial.token && provider !== initial.provider && (
-          <small>Changing providers removes the previous token on save.</small>
-        )}
         <label>
           High-risk paths
           <input
@@ -146,7 +110,7 @@ export function Settings({
           <input
             type="number"
             required
-            min="1"
+            min="1" max="8760"
             step="1"
             name="hours"
             defaultValue={initial.lookbackHours}

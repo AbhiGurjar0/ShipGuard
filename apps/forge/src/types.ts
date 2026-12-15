@@ -10,6 +10,7 @@ export interface RepoConfig {
 export interface IssueSnapshot {
   id?: string;
   key: string;
+  projectId?: string;
   projectKey: string;
   siteUrl: string;
   summary: string;
@@ -91,6 +92,9 @@ export interface AnalysisResult {
   triage: TriageChecklist;
   suspectCommits: CommitSignal[];
   pastIncidents: PastIncident[];
+  projectId?: string;
+  issueUrl?: string;
+  runbookStatus?: 'searched' | 'unavailable' | 'no-keywords' | 'not-connected' | 'partial';
   historyStatus?: 'searched' | 'unavailable' | 'no-keywords';
   runbooks: RunbookMatch[];
   fixPlan: string[];
@@ -132,6 +136,8 @@ export interface InvestigationCheck {
   advice: Record<Exclude<CheckAnswer, 'undo'>, string>;
 }
 export interface PanelReport extends AnalysisResult {
+  editorIncident?: ReturnType<typeof import('./services/releaseRecord').parseIncident>;
+  reporterQuestion?: string;
   regression?: import('./services/regression').ExperimentContext;
   checks: InvestigationCheck[];
   history: CheckEvent[];
