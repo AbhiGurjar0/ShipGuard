@@ -2,8 +2,6 @@
 
 ShipGuard will help a developer investigating a Jira bug answer three questions. What changed near the time of the incident? Has the team fixed something similar? What evidence or recovery steps should the developer ask for next? A report inside the ticket will bring together recent commits, resolved Jira bugs, Confluence runbooks, and missing diagnostic details.
 
-**Repository status** — Steps 1–4 are implemented locally in [Forge](apps/forge/src) and [React](apps/web/src). See [winner.md](winner.md) for the current demo and verification steps and [MCP.md](MCP.md) for the editor handoff. Run `npm --prefix apps/web run dev` to try the local sample.
-
 ## Original architecture proposal
 
 The sections below describe the early design. The current build uses Forge storage, caller-scoped requests and public Git. The proposed Express, Python and MongoDB services are outside the current demo.
