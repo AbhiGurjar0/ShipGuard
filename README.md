@@ -17,11 +17,6 @@ The requested web stack is MERN (MongoDB, Express, React, Node.js). The agent ru
 | `apps/web/src/features/issue-panel/` | Ticket report, loading and partial-result states, rerun control, clarification draft and post action. |
 | `apps/web/src/features/settings/` | Repository provider, owner, repository name, credential input, and risky-folder settings. |
 | `apps/web/src/components/`, `apps/web/src/api/` | Shared evidence links and score displays, plus one client for panel requests through the Forge bridge. |
-| `apps/api/src/routes/`, `services/`, `middleware/` (under `apps/api/src/`) | Express request handling, analysis orchestration, authenticated installation context and access checks. |
-| `apps/api/src/integrations/` | `git/` retrieves commit and file metadata, `atlassian/` retrieves authorized Jira/Confluence evidence and submits approved comments, `agent/` calls FastAPI. |
-| `apps/api/src/models/` | MongoDB models for installation/project repository mappings and scoped analysis results. Store only a reference to the repository credential. |
-| `services/agent/app/api/`, `schemas/` (under `services/agent/app/`) | FastAPI routes and Python models validated against the agent contract. |
-| `services/agent/app/engines/` | Four Python packages will own deterministic analysis. `triage/` masks secrets and checks ticket completeness, `git/` scores risky paths, `history/` ranks resolved issues, and `runbooks/` ranks pages and selects recovery steps. |
 | `services/agent/app/synthesis/` | Combine engine results into a hypothesis and draft questions. Keep evidence references and a deterministic fallback. |
 | `apps/forge/src/` | `resolvers/` connects panel requests to Express, `actions/` adapts Rovo requests, and `triggers/` handles issue-created and issue-updated events. Declare MCP exposure against the same investigation action in the Forge manifest. |
 | `contracts/web-api/`, `contracts/agent-api/` | Versioned request, response and error examples at the product and Python service boundaries. |
